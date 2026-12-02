@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volunteers – Staffordshire Community Hub</title>
+<link rel="icon" href="../images/hub-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body>
+<header class="topbar"><div class="in">
+  <a class="brand" href="../"><img src="../images/hub-logo.png" alt=""><span><b>Volunteers</b><small>Staffordshire Community Hub</small></span></a>
+  <span class="spacer"></span>
+  <span class="who" id="who"></span>
+  <button class="btn ghost small" id="signOut" hidden>Sign out</button>
+</div></header>
+
+<main class="page" id="main">
+  <div class="msg warn" id="notConnected" hidden>Preview only – not connected to the database yet.</div>
+  <div class="msg" id="msg" hidden role="alert"></div>
+
+  <!-- Signed out -->
+  <section id="auth" hidden>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="true" data-auth="signin">Sign in</button>
+      <button type="button" role="tab" aria-selected="false" data-auth="join">Join as a volunteer</button>
+    </div>
+
+    <form class="card" id="signinForm" novalidate>
+      <h1>Welcome back</h1>
+      <p class="muted">Sign in to book shifts, check in and see your hours.</p>
+      <label for="si_email">Email</label><input type="email" id="si_email" autocomplete="email" required>
+      <label for="si_pw">Password</label><input type="password" id="si_pw" autocomplete="current-password" required>
+      <button class="btn primary block" style="margin-top:18px" type="submit">Sign in</button>
+      <button class="link" type="button" id="forgot">Forgotten your password?</button>
+    </form>
+
+    <form class="card" id="joinForm" novalidate hidden>
+      <h1>Join the team</h1>
+      <p class="muted">Tell us a little about you and choose how you'd like to help. A manager will review your request, then you'll complete your details and a short online induction.</p>
+      <div class="field" data-f="name"><label for="j_name">Full name</label><input type="text" id="j_name" autocomplete="name" maxlength="120"><div class="err">Please enter your full name.</div></div>
+      <div class="grid2">
+        <div class="field" data-f="phone"><label for="j_phone">Mobile number</label><input type="tel" id="j_phone" autocomplete="tel" maxlength="20"><div class="err">Please enter your mobile number.</div></div>
+        <div class="field" data-f="email"><label for="j_email">Email</label><input type="email" id="j_email" autocomplete="email" maxlength="120"><div class="err">Please enter a valid email.</div></div>
+      </div>
+      <div class="field" data-f="pw"><label for="j_pw">Choose a password <span class="hint" style="display:inline">(at least 8 characters)</span></label><input type="password" id="j_pw" autocomplete="new-password"><div class="err">Your password needs at least 8 characters.</div></div>
+      <div class="field" data-f="roles"><span class="lab">How would you like to help? <span class="hint">Choose one or more</span></span><div class="opts" id="roleOpts"></div><div class="err">Please choose at least one.</div></div>
+      <div class="field" data-f="consent" style="margin-top:12px"><label class="opt"><input type="checkbox" id="j_consent"><span>I agree that the hub may keep my details to manage volunteering</span></label><div class="err">Please tick to continue.</div></div>
+      <button class="btn primary block" style="margin-top:18px" type="submit">Send my request</button>
+    </form>
+  </section>
+
+  <!-- Password reset -->
+  <form class="card" id="newPwForm" hidden novalidate>
+    <h1>Choose a new password</h1>
+    <label for="np">New password <span class="hint" style="display:inline">(at least 8 characters)</span></label><input type="password" id="np" autocomplete="new-password">
+    <button class="btn primary block" style="margin-top:18px" type="submit">Save password</button>
+  </form>
+
+  <!-- Signed in -->
+  <section id="app" hidden></section>
+</main>
+<script type="module" src="../assets/js/volunteer.js"></script>
+</body>
+</html>

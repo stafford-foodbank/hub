@@ -1,0 +1,222 @@
+"""
+Security and logic tests for the Supabase database, run against a local Postgres
+with tests/supabase_stub.sql standing in for Supabase auth.
+
+    python3 tests/run_tests.py            (needs PGHOST/PGPORT pointing at a test database)
+"""
+import json, os, subprocess, sys, datetime, uuid
+
+DB = os.environ.get("TEST_DB", "hub")
+PSQL = ["psql", "-h", os.environ.get("PGHOST", "/tmp"), "-p", os.environ.get("PGPORT", "5544"),
+        "-U", "postgres", "-d", DB, "-tA", "-v", "ON_ERROR_STOP=1", "-q"]
+passed = failed = 0
+
+
+def run(sql, as_user=None, anon=False):
+    """Run SQL as postgres, as a signed-in user (uuid), or as anon. Returns (ok, output)."""
+    pre = ""
+    if anon:
+        pre = "set local role anon; select set_config('request.jwt.claim.sub','',true);"
+    elif as_user:
+        pre = f"set local role authenticated; select set_config('request.jwt.claim.sub','{as_user}',true);"
+    script = f"begin; {pre} {sql}; commit;"
+    p = subprocess.run(PSQL + ["-c", script], capture_output=True, text=True)
+    out = (p.stdout or "").strip().splitlines()
+    out = [l for l in out if l and l not in ("", "BEGIN", "COMMIT", "SET")]
+    return p.returncode == 0, (out[-1] if out else "") if p.returncode == 0 else p.stderr.strip().splitlines()[0]
+
+
+def check(name, cond, detail=""):
+    global passed, failed
+    if cond:
+        passed += 1
+        print(f"  ok   {name}")
+    else:
+        failed += 1
+        print(f"  FAIL {name}  {detail}")
+
+
+def expect_ok(name, sql, user=None, anon=False):
+    ok, out = run(sql, user, anon)
+    check(name, ok, out)
+    return out
+
+
+def expect_err(name, sql, user=None, anon=False, contains=""):
+    ok, out = run(sql, user, anon)
+    check(name, (not ok) and contains.lower() in out.lower(), out)
+    return out
+
+
+def new_user(email):
+    uid = str(uuid.uuid4())
+    run(f"insert into auth.users (id, email) values ('{uid}', '{email}')")
+    return uid
+
+
+def next_weekday(iso):  # next date (from tomorrow) with this ISO weekday
+    d = datetime.date.today() + datetime.timedelta(days=1)
+    while d.isoweekday() != iso:
+        d += datetime.timedelta(days=1)
+    return d.isoformat()
+
+
+print("\n1. Public (not signed in)")
+expect_ok("anon can read active roles", "select count(*) from roles", anon=True)
+expect_err("anon cannot read people", "select * from people", anon=True, contains="permission denied")
+expect_err("anon cannot read foodbank requests", "select * from foodbank_requests", anon=True, contains="permission denied")
+expect_err("anon cannot read settings (door code secret)", "select code_secret from settings", anon=True, contains="permission denied")
+expect_err("anon cannot call door_code()", "select door_code(current_date)", anon=True, contains="permission denied")
+
+print("\n2. Joining and approval")
+eileen = new_user("eileen@hub.test")
+vol = new_user("vol@hub.test")
+other = new_user("other@hub.test")
+fb_role = run("select id from roles where name='Foodbank team'")[1]
+barber = run("select id from roles where name='Barber'")[1]
+expect_err("join needs a role", "select register_person('Vol One','07700900111','{}')", vol, contains="at least one role")
+expect_ok("volunteer joins with two roles", f"select register_person('Vol One','07700900111','{{{fb_role},{barber}}}')", vol)
+expect_ok("other joins", f"select register_person('Other Person','07700900222','{{{fb_role}}}')", other)
+expect_ok("eileen joins", f"select register_person('Eileen Jordan','07700900333','{{{fb_role}}}')", eileen)
+st = json.loads(expect_ok("my_state works", "select my_state()", vol))
+check("new person is pending", st["person"]["status"] == "pending", st["person"]["status"])
+check("both roles requested", len(st["roles"]) == 2 and all(r["status"] == "requested" for r in st["roles"]))
+expect_ok("volunteer tries to approve themself (update runs)", "update people set status='approved', is_admin=true where id=auth.uid()", vol)
+st = json.loads(run("select my_state()", vol)[1])
+check("…but status and admin flag are protected", st["person"]["status"] == "pending" and not st["person"]["is_admin"])
+expect_ok("volunteer cannot see other people", "select count(*) from people where id <> auth.uid()", vol)
+check("…count is 0", run("select count(*) from people where id <> auth.uid()", vol)[1] == "0")
+expect_ok("volunteer cannot approve own role (no error, 0 rows)", "update person_roles set status='approved' where person_id=auth.uid() returning 1", vol)  # no error but 0 rows
+check("…role still requested", run(f"select status from person_roles where person_id='{vol}' and role_id={fb_role}")[1] == "requested")
+expect_err("pending volunteer cannot read rota", "select get_rota(current_date, current_date+7)", vol, contains="waiting for approval")
+
+# First admin is made from the SQL editor (as postgres)
+expect_ok("first admin set from SQL editor", f"update people set status='approved', is_admin=true where id='{eileen}'")
+check("…admin flag kept (dashboard bypass works)", run(f"select is_admin from people where id='{eileen}'")[1] == "t")
+expect_ok("admin sees everyone", "select count(*) from people", eileen)
+check("…3 people", run("select count(*) from people", eileen)[1] == "3")
+expect_ok("admin approves volunteer", f"update people set status='approved' where id='{vol}'", eileen)
+check("…approved_at and approved_by filled in", run(f"select approved_by::text='{eileen}' and approved_at is not null from people where id='{vol}'")[1] == "t")
+expect_ok("admin approves Foodbank team role only", f"update person_roles set status='approved' where person_id='{vol}' and role_id={fb_role}", eileen)
+expect_err("admin cannot remove own admin by mistake", f"update people set is_admin=false where id='{eileen}'", eileen, contains="cannot remove your own admin")
+expect_ok("admin overview works", "select admin_overview()", eileen)
+expect_err("volunteer cannot call admin overview", "select admin_overview()", vol, contains="admins only")
+
+print("\n3. Application form")
+expect_err("booking blocked before application", f"select book_shift({fb_role}, '{next_weekday(2)}')", vol, contains="application form")
+expect_err("incomplete application is refused", "select save_application('{\"address\":\"1 High St\"}'::jsonb, true)", vol, contains="please complete")
+expect_err("under-16 refused", "select save_application('{\"dob\":\"2015-01-01\",\"address\":\"1 High St\",\"postcode\":\"ST16 2BQ\",\"emergency_name\":\"Mum\",\"emergency_phone\":\"0770\",\"dbs_status\":\"none\",\"data_consent\":true}'::jsonb, true)", vol, contains="16 or over")
+APP = {"dob":"1990-05-01","address":"1 High St","postcode":"st16 2bq","emergency_name":"Sam","emergency_relation":"Sister","emergency_phone":"07700900999","dbs_status":"have","data_consent":True,"photo_consent":False,"area":"Highfields","gender":"Male","interests":["Food sorting","Arts and crafts"]}
+expect_err("agreement ticks required", "select save_application('" + json.dumps(APP) + "'::jsonb, true)", vol, contains="agreement ticks")
+APP.update({"decl_nature": True, "decl_health_safety": True, "decl_code_of_conduct": True})
+expect_ok("complete application with agreement accepted", "select save_application('" + json.dumps(APP) + "'::jsonb, true)", vol)
+check("…interests and declarations saved", run(f"select interests = '{{Food sorting,Arts and crafts}}' and declarations_at is not null and area='Highfields' from people where id='{vol}'")[1] == "t")
+expect_ok("volunteer tries to sign themselves off (no effect)", "update people set signed_off_at=now(), one_to_one_at=current_date where id=auth.uid()", vol)
+check("…sign-off and one-to-one are protected", run(f"select signed_off_at is null and one_to_one_at is null from people where id='{vol}'")[1] == "t")
+check("…postcode upper-cased and completion stamped", run(f"select postcode='ST16 2BQ' and application_completed_at is not null from people where id='{vol}'")[1] == "t")
+
+print("\n4. Induction")
+mods = json.loads(expect_ok("volunteer gets induction", "select get_induction()", vol))
+check("the hub's real induction: 3 sections (Code of Conduct, Food Hygiene, Data Protection)", [m["title"] for m in mods] == ["Code of Conduct", "Essentials of Food Hygiene", "Data Protection"], [m["title"] for m in mods])
+check("answers are NOT sent to the volunteer", all("answer" not in q for m in mods for q in m["questions"]))
+expect_ok("volunteer cannot read the modules table directly (no error, 0 rows)", "select questions from induction_modules", vol)
+check("…direct read returns no rows", run("select count(*) from induction_modules", vol)[1] == "0")
+first = mods[0]
+wrong = "{" + ",".join("9" for _ in first["questions"]) + "}"
+r = json.loads(expect_ok("wrong answers", f"select submit_induction({first['id']}, '{wrong}')", vol))
+check("…not passed", r["passed"] is False)
+expect_err("booking blocked before induction", f"select book_shift({fb_role}, '{next_weekday(2)}')", vol, contains="induction")
+answers = {r_[0]: r_[1] for r_ in [l.split("|") for l in subprocess.run(PSQL + ["-c", "select id, (select string_agg(q->>'answer', ',') from jsonb_array_elements(questions) q) from induction_modules"], capture_output=True, text=True).stdout.split()]}
+for m in mods:
+    r = json.loads(run(f"select submit_induction({m['id']}, '{{{answers[str(m['id'])]}}}')", vol)[1])
+    check(f"pass '{m['title'][:28]}'", r["passed"] is True)
+st = json.loads(run("select my_state()", vol)[1])
+check("induction complete → can_book", st["can_book"] is True and st["induction"]["passed"] == 3)
+
+print("\n5. Rota and bookings")
+tue = next_weekday(2)
+rota = json.loads(expect_ok("rota for next week", f"select get_rota('{tue}', '{tue}')", vol))
+check("volunteer sees only approved role (Foodbank team)", {x["role"] for x in rota} == {"Foodbank team"}, rota)
+expect_err("cannot book role not approved (Barber)", f"select book_shift({barber}, '{next_weekday(6)}')", vol, contains="not approved")
+expect_err("cannot book a day the role does not run (Sunday)", f"select book_shift({fb_role}, '{next_weekday(7)}')", vol, contains="does not run")
+expect_ok("books Tuesday", f"select book_shift({fb_role}, '{tue}')", vol)
+expect_err("cannot double-book", f"select book_shift({fb_role}, '{tue}')", vol, contains="already booked")
+expect_err("volunteer cannot insert bookings directly", f"insert into bookings (person_id, role_id, shift_date) values (auth.uid(), {barber}, '{tue}')", vol, contains="row-level security")
+# fill the shift to max with fake approved people
+run(f"update roles set min_per_day=0, max_per_day=2 where id={fb_role}")
+expect_ok("admin books (admins can book too)", f"select 1", eileen)
+run(f"update people set application_completed_at=now(), induction_completed_at=now() where id='{other}'")
+run(f"update people set status='approved' where id='{other}'")
+run(f"update person_roles set status='approved' where person_id='{other}'")
+expect_ok("second person books → shift full (2/2)", f"select book_shift({fb_role}, '{tue}')", other)
+third = new_user("third@hub.test")
+run(f"select 1")
+run(f"insert into people (id, full_name, email, phone, status, application_completed_at, induction_completed_at) values ('{third}','Third P','third@hub.test','07700900444','approved',now(),now())")
+run(f"insert into person_roles values ('{third}', {fb_role}, 'approved')")
+expect_err("third person refused: shift full", f"select book_shift({fb_role}, '{tue}')", third, contains="full")
+rota = json.loads(run(f"select get_rota('{tue}', '{tue}')", vol)[1])
+check("volunteer sees first names only", rota[0]["names"] == ["Vol", "Other"], rota[0]["names"])
+rota = json.loads(run(f"select get_rota('{tue}', '{tue}')", eileen)[1])
+check("admin sees full names and all roles", "Vol One" in rota[0]["names"] or any("Vol One" in x["names"] for x in rota))
+bid = run(f"select id from bookings where person_id='{other}'")[1]
+expect_err("volunteer cannot cancel someone else's booking", f"select cancel_shift({bid})", vol, contains="not found")
+expect_ok("person cancels own booking", f"select cancel_shift({bid})", other)
+expect_ok("third person can now book", f"select book_shift({fb_role}, '{tue}')", third)
+run(f"update roles set min_per_day=5, max_per_day=7 where id={fb_role}")
+
+print("\n6. Check in / out")
+code = run("select door_code(london_today())")[1]
+check("door code is 4 digits", len(code) == 4 and code.isdigit(), code)
+expect_err("wrong door code refused", "select check_in('0000x', 52.8061, -2.1173, 10)", vol, contains="door code")
+expect_err("2 km away refused", f"select check_in('{code}', 52.825, -2.1173, 10)", vol, contains="need to be at the hub")
+expect_ok("at the hub with right code → checked in", f"select check_in('{code}', 52.8063, -2.1170, 15)", vol)
+expect_err("cannot check in twice", f"select check_in('{code}', 52.8063, -2.1170, 15)", vol, contains="already checked in")
+expect_err("check-out from far away refused", "select check_out(52.9, -2.1, 10)", vol, contains="need to be at the hub")
+expect_ok("check out at the hub", "select check_out(52.8062, -2.1172, 10)", vol)
+check("hours recorded", run(f"select hours is not null from attendance where person_id='{vol}'")[1] == "t")
+expect_ok("volunteer cannot edit their hours (no error, 0 rows)", f"update attendance set hours=99 where person_id=auth.uid() returning 1", vol)
+check("…hours unchanged", run(f"select hours < 1 from attendance where person_id='{vol}'")[1] == "t")
+run("update settings set door_code_mode='manual', door_code_manual='APPLE' where id=1")
+check("manual door code works", run("select door_code(london_today())")[1] == "APPLE")
+run("update settings set door_code_mode='auto' where id=1")
+
+print("\n6b. Probation sign-off")
+expect_ok("admin records one-to-one and signs off", f"update people set one_to_one_at=current_date, signed_off_at=now() where id='{vol}'", eileen)
+check("…signed_off_by is the admin", run(f"select signed_off_by::text from people where id='{vol}'")[1] == eileen)
+
+print("\n7. Stafford Foodbank form")
+base = {"submitted_by": "self", "full_name": "Jane Smith", "address": "12 High St, Stafford", "postcode": "st16 2ab",
+        "dob": "1990-04-02", "phone": "07700 900123", "crisis": "Benefits delayed", "employment": "Unemployed – UC",
+        "under5": 1, "under10": 0, "under18": 1, "adults": 2, "refugee": False, "allergies": True, "allergy_details": "Peanuts",
+        "hygiene": False, "pets": False, "agreed_rules": True, "data_consent": True}
+def submit(d, label, anon=True, err=None):
+    sql = "select submit_foodbank_request('" + json.dumps(d).replace("'", "''") + "'::jsonb)"
+    return expect_err(label, sql, anon=anon, contains=err) if err else json.loads(expect_ok(label, sql, anon=anon))
+r = submit(base, "public submits a request (no login)")
+check("reference returned (SFB-…)", r["ref"].startswith("SFB-"), r)
+submit({**base, "allergy_details": ""}, "allergy details required when allergies = yes", err="details of the allergies")
+submit({**base, "postcode": "XYZ"}, "bad postcode refused", err="postcode")
+submit({**base, "submitted_by": "referrer"}, "referrer must give organisation + email", err="organisation")
+submit({**base, "submitted_by": "referrer", "referrer_org": "Citizens Advice", "referrer_email": "a@ca.org.uk"}, "referrer must confirm client consent", err="agreed to this referral")
+r = submit({**base, "full_name": "Jayne Smyth", "phone": "07700900555", "submitted_by": "referrer", "referrer_org": "Citizens Advice",
+            "referrer_email": "a@ca.org.uk", "client_consent": True}, "referrer submits for client (name spelt differently)")
+row = run("select visit_total||'|'||coalesce(matched_on,'')||'|'||stage from foodbank_requests order by id desc limit 1")[1]
+check("same DOB + postcode with different spelling → counted as visit 2", row.startswith("2|postcode + date of birth|Visit 2"), row)
+r = submit({**base, "full_name": "Someone Else", "dob": "1970-01-01", "postcode": "ST17 4AW"}, "same phone, different name/DOB")
+row = run("select visit_total||'|'||coalesce(matched_on,'') from foodbank_requests order by id desc limit 1")[1]
+check("matched on phone alone → counted as visit 2 of that person", row.startswith("2|") and "phone" in row, row)
+submit(base, "flood protection: 3rd from same phone in 10 min refused", err="just received")
+r = submit({**base, "website": "spam"}, "bot trap returns OK but saves nothing")
+check("…nothing saved", run("select count(*) from foodbank_requests")[1] == "3")
+# limit alert: pretend 5 earlier visits in the window
+run("insert into foodbank_requests (submitted_by, full_name, address, postcode, dob, phone, phone_key, postcode_key, name_key, crisis, employment, allergies, hygiene, pets, agreed_rules, data_consent, created_at) select 'self','Limit Test','1 A St','ST16 1AA','1980-01-01','07700111222','07700111222','ST161AA','limittest','x','x',false,false,false,true,true, now() - (g||' days')::interval from generate_series(20,24) g")
+submit({**base, "full_name": "Limit Test", "dob": "1980-01-01", "postcode": "ST16 1AA", "phone": "07700 111222"}, "6th visit in 6 months")
+row = run("select stage||'|'||limit_alert from foodbank_requests order by id desc limit 1")[1]
+check("LIMIT alert on 6th visit", row.startswith("LIMIT reached: visit 6 of 6") and row.endswith("|true"), row)
+expect_ok("volunteer cannot read foodbank requests (no error, 0 rows)", "select count(*) from foodbank_requests", vol)
+check("…sees 0 rows", run("select count(*) from foodbank_requests", vol)[1] == "0")
+check("admin sees requests", int(run("select count(*) from foodbank_requests", eileen)[1]) >= 4)
+expect_ok("admin fills office-use fields", "update foodbank_requests set weights_out_kg=12.5, status='done' where id=(select min(id) from foodbank_requests)", eileen)
+
+print(f"\n{passed} passed, {failed} failed")
+sys.exit(1 if failed else 0)

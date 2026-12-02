@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin – Staffordshire Community Hub</title>
+<link rel="icon" href="../images/hub-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body>
+<header class="topbar"><div class="in">
+  <a class="brand" href="../"><img src="../images/hub-logo.png" alt=""><span><b>Hub admin</b><small>Staffordshire Community Hub</small></span></a>
+  <span class="spacer"></span>
+  <span class="who" id="who"></span>
+  <button class="btn ghost small" id="signOut" hidden>Sign out</button>
+</div></header>
+
+<main class="page wide">
+  <div class="msg warn" id="notConnected" hidden>Preview only – not connected to the database yet.</div>
+  <div class="msg" id="msg" hidden role="alert"></div>
+
+  <form class="card" id="signin" hidden novalidate style="max-width:460px;margin:30px auto">
+    <h1>Admin sign in</h1>
+    <p class="muted">For managers only. Use the same email and password as the volunteer page.</p>
+    <label for="email">Email</label><input type="email" id="email" autocomplete="email">
+    <label for="pw">Password</label><input type="password" id="pw" autocomplete="current-password">
+    <button class="btn primary block" style="margin-top:18px" type="submit">Sign in</button>
+  </form>
+
+  <section id="app" hidden>
+    <nav class="tabs" role="tablist" id="tabs"></nav>
+    <div id="view"></div>
+  </section>
+</main>
+<div id="drawerRoot"></div>
+<script type="module" src="../assets/js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staffordshire Community Hub</title>
+<meta name="description" content="Staffordshire Community Hub CIC, Stafford: Stafford Foodbank, the Community Social Supermarket and our Surplus Food Project. Get help, volunteer or donate.">
+<link rel="icon" href="images/hub-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700;9..40,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, trustworthy, local – a well-run community organisation.
+   IDEA: the noticeboard by the hub's front door: who we are, when we're open, how to get help.
+   PICTURE: a live "open today" board beside the hero, built from the hub's real opening hours, with the three project logos.
+   COLOUR and TYPE: deep teal-navy and teal from the hub logo, orange for actions, a touch of logo yellow; DM Sans + Inter.
+   LAYOUT: white header, full-width bands, 1160px content, everything stacks below 820px. */
+:root{color-scheme:light;
+  --ink:#14323a;--muted:#55686c;--teal:#1f7a6c;--teal-d:#12343b;--mint:#e7f3f0;--orange:#e4572e;--sun:#f2c230;--soft:#f6f7f5;--line:#dfe6e3;--white:#fff}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{margin:0;background:var(--white);color:var(--ink);font:17px/1.65 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+img{display:block;max-width:100%}
+.wrap{max-width:1160px;margin:0 auto;padding:0 max(4vw,18px)}
+.band{padding:clamp(56px,7vw,96px) 0}
+h1,h2,h3{font-family:"DM Sans",sans-serif;line-height:1.1;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(38px,5vw,56px);font-weight:800}
+h2{font-size:clamp(30px,3.6vw,42px);font-weight:800;margin-bottom:12px}
+h3{font-size:22px;font-weight:700;margin-bottom:8px}
+p{margin:0 0 14px}
+.kicker{font-weight:600;color:var(--teal);margin-bottom:10px;font-size:15px}
+.lead{font-size:19px;color:var(--muted);max-width:620px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:10px;font-weight:600;text-decoration:none;border:2px solid transparent;font-size:16px}
+.btn.primary{background:var(--orange);color:#fff}
+.btn.primary:hover{background:#cc4a24}
+.btn.ghost{border-color:var(--teal);color:var(--teal)}
+.btn.light{background:#fff;color:var(--teal-d)}
+a:focus-visible,.btn:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+
+/* top notice + header */
+.notice{background:var(--teal-d);color:#d7e7e4;font-size:14px}
+.notice .wrap{display:flex;justify-content:space-between;gap:12px;padding-top:8px;padding-bottom:8px;flex-wrap:wrap}
+.notice a{color:#fff;font-weight:600}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:20px;min-height:76px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;flex:none}
+.brand img{width:58px;height:58px;object-fit:contain}
+.brand b{font:800 19px/1.1 "DM Sans",sans-serif}
+.brand small{display:block;font-size:12px;color:var(--muted);font-weight:500}
+.links{display:flex;gap:2px;margin-left:auto}
+.links a{text-decoration:none;font-weight:500;font-size:15px;padding:8px 12px;border-radius:8px;color:var(--muted)}
+.links a:hover{color:var(--ink);background:var(--soft)}
+.nav .btn{min-height:44px;padding:0 18px}
+
+/* hero */
+.hero{background:linear-gradient(180deg,var(--mint),#fff);padding:clamp(40px,6vw,80px) 0}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(28px,5vw,64px);align-items:center}
+.hero .lead{margin:18px 0 28px}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.trust{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:28px;font-size:15px;color:var(--muted)}
+.trust span::before{content:"✓";color:var(--teal);font-weight:700;margin-right:6px}
+.board{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 24px 50px -28px rgba(18,52,59,.45);overflow:hidden}
+.board-top{background:var(--teal-d);color:#fff;padding:20px 22px}
+.status{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;background:rgba(255,255,255,.12);padding:4px 12px;border-radius:999px}
+.status i{width:9px;height:9px;border-radius:50%;background:#9aa7a9}
+.status.open i{background:#4cd98b;box-shadow:0 0 0 4px rgba(76,217,139,.2)}
+.board-top h3{font-size:26px;margin:12px 0 2px}
+.board-top p{margin:0;color:#c6dbd7;font-size:15px}
+.rows{padding:6px 22px 8px}
+.row{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row img{width:48px;height:48px;border-radius:10px;object-fit:contain;padding:3px;border:1px solid var(--line);background:#fff}
+.row b{display:block;font-size:15px}
+.row span{font-size:14px;color:var(--muted)}
+.row em{font-style:normal;font-size:14px;font-weight:600;color:var(--teal);white-space:nowrap}
+
+/* services */
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:34px}
+.card{border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;background:#fff}
+.card .logo{background:var(--soft);display:grid;place-items:center;height:170px;border-bottom:1px solid var(--line)}
+.card .logo img{height:130px;width:auto;object-fit:contain}
+.card .body{padding:22px 22px 24px;display:flex;flex-direction:column;flex:1}
+.card p{color:var(--muted)}
+.card ul{margin:0 0 18px;padding-left:20px;color:var(--muted);font-size:16px}
+.card .more{margin-top:auto;font-weight:600;color:var(--teal);text-decoration:none}
+
+/* journey */
+.journey{background:var(--soft)}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:34px;counter-reset:s}
+.step{background:#fff;border-radius:18px;padding:26px;border:1px solid var(--line);border-top:4px solid var(--teal)}
+.step::before{counter-increment:s;content:"Step " counter(s);display:block;font-weight:600;color:var(--teal);font-size:14px;margin-bottom:6px}
+.step p{color:var(--muted);margin:0}
+.note{margin-top:20px;color:var(--muted);font-size:15px}
+
+/* help + volunteer */
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.panel{border-radius:20px;padding:clamp(26px,3.4vw,40px)}
+.help{background:var(--teal-d);color:#fff}
+.help .lead{color:#c6dbd7}
+.help ol{margin:0 0 24px;padding-left:22px;color:#e4efed}
+.help li{margin-bottom:8px}
+.vol{background:var(--mint)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:20px 0 24px}
+.facts div{background:#fff;border-radius:12px;padding:14px 16px}
+.facts b{display:block;font:800 24px/1.1 "DM Sans",sans-serif}
+.facts span{font-size:14px;color:var(--muted)}
+
+/* news */
+.news{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:30px}
+.post{border:1px solid var(--line);border-radius:16px;padding:22px;background:#fff}
+.post time{font-size:14px;color:var(--teal);font-weight:600}
+.post h3{font-size:20px;margin:6px 0 8px}
+.post p{color:var(--muted);font-size:16px;margin:0}
+.newsbar{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+
+/* donate */
+.donate{background:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px}
+.chips span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-weight:500;font-size:15px}
+
+/* visit */
+.visit{background:var(--teal-d);color:#fff}
+.visit .lead{color:#c6dbd7}
+.places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:30px}
+.place{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:24px}
+.place p{color:#c6dbd7}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:6px 0 16px}
+td{padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+td:last-child{text-align:right;white-space:nowrap}
+tr.today td{color:var(--sun);font-weight:600}
+.place a{font-weight:600;color:#fff}
+.contact{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.contact a{background:#fff;color:var(--teal-d);text-decoration:none;font-weight:600;border-radius:10px;padding:11px 16px;font-size:15px;overflow-wrap:anywhere}
+footer{background:#0c2429;color:#9fb5b1;font-size:14px;padding:26px 0}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+
+@media(max-width:980px){.links{display:none}}
+@media(max-width:820px){.hero .wrap,.duo,.places{grid-template-columns:minmax(0,1fr)}.grid3,.steps,.news{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:440px){.nav .btn{display:none}.brand b{font-size:17px}.facts{grid-template-columns:minmax(0,1fr)}.notice .wrap{justify-content:center;text-align:center}}
+@media(prefers-reduced-motion:no-preference){.board{animation:rise .6s ease both}@keyframes rise{from{opacity:0;transform:translateY(12px)}}}
+</style>
+</head>
+<body>
+
+<div class="notice"><div class="wrap"><span>Need food today? You can sign up online in a few minutes.</span><a href="foodbank/">Start the emergency form →</a></div></div>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top"><img src="images/hub-logo.png" alt=""><span><b>Staffordshire Community Hub</b><small>Community Interest Company · Stafford</small></span></a>
+    <nav class="links" aria-label="Main"><a href="#services">What we do</a><a href="#help">Get help</a><a href="#volunteer">Volunteer</a><a href="#news">News</a><a href="#donate">Donate</a><a href="#visit">Visit us</a></nav>
+    <a class="btn primary" href="#help">Get help</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <p class="kicker">Stafford town centre · Since 2018</p>
+        <h1>Food, support and community for everyone in Stafford</h1>
+        <p class="lead">We run Stafford Foodbank, the Community Social Supermarket and the Surplus Food Project – helping people through a crisis and on to a more secure future, while making sure good food never goes to waste.</p>
+        <div class="btns"><a class="btn primary" href="foodbank/">Get emergency food</a><a class="btn ghost" href="#volunteer">Become a volunteer</a></div>
+        <div class="trust"><span>Confidential and free</span><span>Part of the Trussell Trust network</span><span>Run by local people</span></div>
+      </div>
+      <aside class="board" aria-label="Opening today">
+        <div class="board-top">
+          <span class="status" id="status"><i></i><span id="statusText">Opening hours</span></span>
+          <h3 id="todayName">This week</h3>
+          <p id="todayLine">Open Monday to Saturday</p>
+        </div>
+        <div class="rows">
+          <div class="row"><img src="images/supermarket-logo.png" alt=""><div><b>Community Social Supermarket</b><span>18 Gaolgate Street</span></div><em data-hours="shop">10am–4pm</em></div>
+          <div class="row"><img src="images/foodbank-logo.png" alt=""><div><b>Stafford Foodbank</b><span>Emergency food parcels</span></div><em data-hours="foodbank">9:30am–4pm</em></div>
+          <div class="row"><img src="images/hub-logo.png" alt=""><div><b>Volunteers</b><span>Book your days online</span></div><em data-hours="volunteers">10am–4pm</em></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="band" id="services">
+    <div class="wrap">
+      <p class="kicker">What we do</p>
+      <h2>Three projects, one community hub</h2>
+      <p class="lead">Each project supports a different need, and together they help people move from crisis to stability.</p>
+      <div class="grid3">
+        <article class="card"><div class="logo"><img src="images/foodbank-logo.png" alt="Stafford Foodbank logo"></div><div class="body">
+          <h3>Stafford Foodbank</h3>
+          <p>Emergency food for individuals and families in crisis, offered in a confidential and respectful way.</p>
+          <ul><li>A week's food hamper, including evening meals, fruit and vegetables</li><li>Hygiene products when needed</li><li>Stafford Pet Foodbank for your animals</li></ul>
+          <a class="more" href="#help">How to get help →</a></div></article>
+        <article class="card"><div class="logo"><img src="images/supermarket-logo.png" alt="Community Social Supermarket logo"></div><div class="body">
+          <h3>Community Social Supermarket</h3>
+          <p>A choice-based shop selling quality surplus food at affordable prices, through a simple membership scheme.</p>
+          <ul><li>Fresh, chilled and store-cupboard food</li><li>Choose what your household needs</li><li>Open to everyone in the community</li></ul>
+          <a class="more" href="#visit">Opening times →</a></div></article>
+        <article class="card"><div class="logo"><img src="images/hub-logo.png" alt="Staffordshire Community Hub logo"></div><div class="body">
+          <h3>Surplus Food Project</h3>
+          <p>We rescue good food that would otherwise be wasted and share it with local people and community groups.</p>
+          <ul><li>Surplus from shops and suppliers</li><li>Shared across Stafford</li><li>Less waste, more meals</li></ul>
+          <a class="more" href="#donate">Work with us →</a></div></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="band journey">
+    <div class="wrap">
+      <p class="kicker">Our approach</p>
+      <h2>More than a food parcel</h2>
+      <p class="lead">We want to help people move on from crisis, not just get through the week.</p>
+      <div class="steps">
+        <div class="step"><h3>Emergency support</h3><p>You'll receive a single-person or family food hamper with evening meals, fruit, vegetables and other essentials for a week.</p></div>
+        <div class="step"><h3>A conversation</h3><p>On your next visit, our organisers sit down with you to understand what's behind the crisis and how we can help change it.</p></div>
+        <div class="step"><h3>A longer-term plan</h3><p>An experienced local organiser helps you find a route that fits your life – including our Community Social Supermarket and services such as Citizens Advice.</p></div>
+      </div>
+      <p class="note">We can provide up to six foodbank parcels in six months, unless there are extenuating circumstances.</p>
+    </div>
+  </section>
+
+  <section class="band" id="help">
+    <div class="wrap duo">
+      <div class="panel help">
+        <h2>Need food today?</h2>
+        <p class="lead">There's no shame in asking for help. Signing up takes a few minutes.</p>
+        <ol><li>Complete our short emergency sign-up form.</li><li>Tell us about allergies, pets and any hygiene products you need.</li><li>Our team will contact you about your food parcel.</li></ol>
+        <a class="btn primary" href="foodbank/">Start the sign-up form</a>
+        <p style="margin:18px 0 0;font-size:15px;color:#c6dbd7">Prefer to talk? Visit us during opening hours or email us. Everything you share is kept confidential.</p>
+      </div>
+      <div class="panel vol" id="volunteer">
+        <h2>Volunteer with us</h2>
+        <p class="lead">Sort deliveries, pack hampers, welcome visitors or help in the shop. A day a week or a day a month – every pair of hands counts.</p>
+        <div class="facts"><div><b>Tue – Fri</b><span>Days we open</span></div><div><b>10am – 4pm</b><span>Volunteer hours</span></div><div><b>5 – 7</b><span>Volunteers needed each day</span></div><div><b>Online</b><span>Join, induction and booking from your phone</span></div></div>
+        <a class="btn primary" href="volunteer/">Join and book your days</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="news" style="padding-top:0">
+    <div class="wrap">
+      <div class="newsbar"><div><p class="kicker">News</p><h2>Latest from the hub</h2></div><a class="btn ghost" href="https://www.facebook.com/StaffordshireCommunityHub">More on Facebook</a></div>
+      <div class="news" id="newsList"></div>
+    </div>
+  </section>
+
+  <section class="band donate" id="donate">
+    <div class="wrap duo" style="align-items:center">
+      <div>
+        <p class="kicker">Donate</p>
+        <h2>Help us feed Stafford</h2>
+        <p class="lead">Every tin, packet and pound helps a local family. Drop food donations at the hub during opening hours.</p>
+        <div class="chips"><span>Tinned meat and fish</span><span>Tinned vegetables</span><span>Pasta and rice</span><span>Cereal</span><span>UHT milk</span><span>Tea and coffee</span><span>Toiletries</span><span>Nappies</span><span>Pet food</span></div>
+      </div>
+      <div class="panel" style="background:#fff;border:1px solid var(--line)">
+        <h3>Give money, time or surplus food</h3>
+        <p style="color:var(--muted)">To donate money, organise a collection, or offer surplus food as a business, please get in touch and we'll show you how your support is used.</p>
+        <a class="btn primary" href="mailto:staffordshirecommunityhub@gmail.com?subject=Supporting%20the%20hub">Email us</a>
+        <p style="margin:12px 0 0;font-size:14px;color:var(--muted)">staffordshirecommunityhub@gmail.com</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band visit" id="visit">
+    <div class="wrap">
+      <p class="kicker" style="color:var(--sun)">Visit us</p>
+      <h2>Find us in Stafford</h2>
+      <p class="lead">Everyone is welcome. Today's hours are highlighted.</p>
+      <div class="places">
+        <div class="place"><h3>Community Social Supermarket</h3><p>18 Gaolgate Street, Stafford ST16 2BQ</p><table id="t-shop"></table><a href="https://maps.google.com/?q=18+Gaolgate+Street+Stafford+ST16+2BQ">Open in Google Maps →</a></div>
+        <div class="place"><h3>Stafford Foodbank</h3><p>Bellasis Street, off Marston Road, Stafford ST16 3DD</p><table id="t-foodbank"></table><a href="https://maps.google.com/?q=Bellasis+Street+Stafford+ST16+3DD">Open in Google Maps →</a></div>
+      </div>
+      <div class="contact">
+        <a href="mailto:staffordshirecommunityhub@gmail.com">staffordshirecommunityhub@gmail.com</a>
+        <a href="https://www.facebook.com/StaffordshireCommunityHub">Facebook · Community Hub</a>
+        <a href="https://www.facebook.com/StaffordFoodbank">Facebook · Stafford Foodbank</a>
+        <a href="https://www.facebook.com/surplusfoodproject">Facebook · Surplus Food Project</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap"><span>© <span id="yr"></span> Staffordshire Community Hub CIC · 18 Gaolgate Street, Stafford ST16 2BQ</span><span>Stafford Foodbank is part of the Trussell Trust network · <a href="admin/" style="color:#9fb5b1">Staff login</a></span></div></footer>
+
+<script>
+{
+/* ================= EDIT HERE: opening hours (24-hour times) ================= */
+const HOURS = {
+  shop:     {Tue:['10:00','16:00'], Wed:['10:00','16:00'], Thu:['10:00','16:00'], Fri:['10:00','16:00']},
+  foodbank: {Mon:['11:00','14:00'], Tue:['09:30','16:00'], Wed:['09:30','16:00'], Thu:['09:30','16:00'], Fri:['09:30','16:00'], Sat:['11:00','14:00']},
+  volunteers: {Tue:['10:00','16:00'], Wed:['10:00','16:00'], Thu:['10:00','16:00'], Fri:['10:00','16:00']}
+};
+/* ================= EDIT HERE: news (newest first) ================= */
+const NEWS = [
+  {date:'December 2026', title:'Volunteer with us online', text:'Join online, choose your roles, complete a short induction and book your shifts from your phone. Red shifts need help most.'},
+  {date:'December 2026', title:'Sign up for emergency food online', text:'Our emergency sign-up form is now online, so you can tell us what you need before you visit.'},
+  {date:'Every week', title:'Follow us for daily updates', text:'Stock, opening changes and ways to help are posted on our Facebook pages first.'}
+];
+/* ========================================================================== */
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const FULL = {Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
+const nice = t => { let [h,m] = t.split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + (m ? ':' + String(m).padStart(2,'0') : '') + ap; };
+const now = new Date(), today = DAYS[now.getDay()], mins = now.getHours()*60 + now.getMinutes();
+const toMin = t => { const [h,m] = t.split(':').map(Number); return h*60+m; };
+
+['shop','foodbank'].forEach(k => {
+  document.getElementById('t-' + k).innerHTML = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => {
+    const h = HOURS[k][d];
+    return '<tr' + (d === today ? ' class="today"' : '') + '><td>' + FULL[d] + '</td><td>' + (h ? nice(h[0]) + ' – ' + nice(h[1]) : 'Closed') + '</td></tr>';
+  }).join('');
+});
+
+document.querySelectorAll('[data-hours]').forEach(el => {
+  const h = HOURS[el.dataset.hours][today];
+  el.textContent = h ? nice(h[0]) + '–' + nice(h[1]) : 'Closed today';
+});
+
+/* "Open now" board: the hub counts as open when the shop or the foodbank is open */
+const places = ['shop','foodbank'];
+const openNow = places.filter(k => { const h = HOURS[k][today]; return h && mins >= toMin(h[0]) && mins < toMin(h[1]); });
+const st = document.getElementById('status');
+document.getElementById('todayName').textContent = 'Today, ' + FULL[today];
+if (openNow.length) {
+  st.classList.add('open'); document.getElementById('statusText').textContent = 'Open now';
+  const until = Math.max(...openNow.map(k => toMin(HOURS[k][today][1])));
+  document.getElementById('todayLine').textContent = 'We are open until ' + nice(String(Math.floor(until/60)) + ':' + String(until%60).padStart(2,'0'));
+} else {
+  document.getElementById('statusText').textContent = 'Closed now';
+  const later = places.map(k => HOURS[k][today]).filter(h => h && mins < toMin(h[0])).map(h => h[0]).sort()[0];
+  if (later) document.getElementById('todayLine').textContent = 'Opens today at ' + nice(later);
+  else {
+    const next = [1,2,3,4,5,6,7].map(i => DAYS[(now.getDay()+i)%7]).find(d => places.some(k => HOURS[k][d]));
+    const first = places.map(k => HOURS[k][next]).filter(Boolean).map(h => h[0]).sort()[0];
+    document.getElementById('todayLine').textContent = 'Next open ' + FULL[next] + ' at ' + nice(first);
+  }
+}
+
+document.getElementById('newsList').innerHTML = NEWS.map(n => '<article class="post"><time>' + esc(n.date) + '</time><h3>' + esc(n.title) + '</h3><p>' + esc(n.text) + '</p></article>').join('');
+document.getElementById('yr').textContent = now.getFullYear();
+}
+</script>
+</body>
+</html>

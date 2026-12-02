@@ -1,0 +1,10 @@
+# Never commit secrets or personal data
+.env
+*.env
+supabase/.temp/
+*.csv
+*.xlsx
+# Local test output
+tests/ui/shots/
+node_modules/
+.DS_Store

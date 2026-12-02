@@ -1,0 +1,56 @@
+# Staffordshire Community Hub – website and systems
+
+One repository for the hub's public website and its three online systems:
+
+| Page | Path | Who uses it |
+|---|---|---|
+| Public website | `docs/index.html` | Everyone |
+| Stafford Foodbank emergency form | `docs/foodbank/` | People in crisis, or organisations referring them |
+| Volunteer portal | `docs/volunteer/` | Volunteers and staff: join → approval → details → induction → rota → check in/out |
+| Admin dashboard | `docs/admin/` | Eileen and managers: approvals, people, rota, attendance, foodbank requests, settings |
+
+**Step-by-step setup (Arabic):** [`SETUP-AR.md`](SETUP-AR.md)
+
+## How it fits together
+
+```
+Browser (GitHub Pages, docs/)  ──HTTPS──▶  Supabase (London)
+  plain HTML + CSS + JavaScript             PostgreSQL database
+  no build step                             Row Level Security on every table
+                                            Functions in supabase/migrations/003_functions.sql
+                                            Edge Function "notify" → emails (Resend)
+```
+
+* The pages only hold the **public anon key**. Every table has Row Level Security, so the key cannot read private data.
+* The public foodbank form can only **submit** (via `submit_foodbank_request`). It can never read requests.
+* Volunteers can only see and edit their own record. Booking, check-in and induction go through checked database functions.
+* Admins (`people.is_admin = true`) can see and manage everything.
+
+## Folders
+
+```
+docs/                    → the website (GitHub Pages serves this folder)
+  assets/css/app.css     → shared design for the app pages
+  assets/js/config.js    → Supabase URL + anon key (edit this)
+  assets/js/lib.js       → shared helpers (escaping, rpc, toasts, CSV, location)
+  assets/js/*.js         → one script per page
+supabase/migrations/     → database: run 001 → 004 in the Supabase SQL editor
+supabase/functions/      → Edge Function for email notifications
+tests/                   → database security tests + page previews
+```
+
+## Testing
+
+```bash
+# Database security & logic tests (needs a local PostgreSQL 16)
+psql -c "create database hub" && for f in tests/supabase_stub.sql supabase/migrations/00*.sql; do psql -d hub -f $f; done
+TEST_DB=hub python3 tests/run_tests.py       # 97 checks
+
+# Page previews with fake data (needs Playwright)
+node tests/ui/preview.mjs                    # screenshots in tests/ui/shots/
+```
+
+## Working on it
+
+Open the folder in VS Code with the recommended extensions (`.vscode/extensions.json`), including **Claude Code**.
+`CLAUDE.md` explains the conventions so Claude can help safely.
