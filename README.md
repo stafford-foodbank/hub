@@ -6,8 +6,9 @@ One repository for the hub's public website and its three online systems:
 |---|---|---|
 | Public website | `docs/index.html` | Everyone |
 | Stafford Foodbank emergency form | `docs/foodbank/` | People in crisis, or organisations referring them |
-| Volunteer portal | `docs/volunteer/` | Volunteers and staff: join → approval → details → induction → rota → check in/out |
-| Admin dashboard | `docs/admin/` | Eileen and managers: approvals, people, rota, attendance, foodbank requests, settings |
+| Volunteer portal | `docs/volunteer/` | Volunteers and staff: join → approval → details + signed agreement → signed induction → rota → check in → today's tasks; certificates; team profile; write news |
+| Volunteer certificate | `docs/certificate/?c=…` | Printable certificate issued by the hub + public check that it is genuine |
+| Admin dashboard | `docs/admin/` | Eileen and managers: to-do list, tasks (+ AI suggestions), approvals, people + probation, rota, attendance, foodbank requests, certificates, news & team approval, settings |
 
 **Step-by-step setup (Arabic):** [`SETUP-AR.md`](SETUP-AR.md)
 
@@ -35,7 +36,7 @@ docs/                    → the website (GitHub Pages serves this folder)
   assets/js/lib.js       → shared helpers (escaping, rpc, toasts, CSV, location)
   assets/js/*.js         → one script per page
 supabase/migrations/     → database: run 001 → 004 in the Supabase SQL editor
-supabase/functions/      → Edge Function for email notifications
+supabase/functions/      → Edge Functions: notify (emails on events), daily-digest (07:00 email), suggest-tasks (optional AI)
 tests/                   → database security tests + page previews
 ```
 
@@ -44,7 +45,7 @@ tests/                   → database security tests + page previews
 ```bash
 # Database security & logic tests (needs a local PostgreSQL 16)
 psql -c "create database hub" && for f in tests/supabase_stub.sql supabase/migrations/00*.sql; do psql -d hub -f $f; done
-TEST_DB=hub python3 tests/run_tests.py       # 97 checks
+tests/db.sh                                  # starts a local Postgres, loads everything, runs 162 checks
 
 # Page previews with fake data (needs Playwright)
 node tests/ui/preview.mjs                    # screenshots in tests/ui/shots/

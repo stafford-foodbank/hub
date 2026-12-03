@@ -20,7 +20,8 @@
 ## المرحلة 2 – بناء قاعدة البيانات (5 دقائق)
 1. من القائمة اليسرى افتح **SQL Editor** ← **New query**.
 2. افتح ملف `supabase/migrations/001_schema.sql` في VS Code، انسخه كله، الصقه، واضغط **Run**. يجب أن تظهر `Success`.
-3. كرّر نفس الشيء بالترتيب مع: `002_security.sql` ← `003_functions.sql` ← `004_seed.sql` ← `005_induction_content.sql`.
+3. كرّر نفس الشيء بالترتيب مع: `002_security.sql` ← `003_functions.sql` ← `004_seed.sql` ← `005_induction_content.sql` ← `006_tasks_team_news_certificates.sql` ← `007_volunteer_certificates.sql`.
+   (الملف 006 يضيف: مهام اليوم، وشهادات التدريب، وصفحة الفريق، والأخبار، والتوقيعات، ومجلدات الملفات في **Storage**. والملف 007 يضيف شهادات التطوّع التي تصدرها إيلين.)
 4. افتح **Table Editor**: ستجد الجداول (people, roles, bookings, foodbank_requests…). وبجانب كل جدول يجب أن ترى أن **RLS enabled**.
 
 ## المرحلة 3 – إعدادات تسجيل الدخول (5 دقائق)
@@ -75,7 +76,9 @@
    - جدول `people` – أحداث **Insert** و **Update**
    - جدول `foodbank_requests` – حدث **Insert**
    - Type: **Supabase Edge Functions** ← `notify` ← أضف Header: `x-webhook-secret` = نفس النص العشوائي.
-6. (مُستحسن) **Authentication → SMTP Settings**: فعّل Custom SMTP بنفس حساب Resend، حتى تصل إيميلات التأكيد بدون تأخير.
+6. **إيميل الصباح للمسؤولين:** انشر دالة ثانية بنفس الطريقة اسمها `daily-digest` من `supabase/functions/daily-digest/index.ts`.
+   ثم **Integrations → Cron → Create job**: الاسم `morning-email`، الجدول `0 7 * * *` (كل يوم 7 صباحاً)، النوع **Supabase Edge Function** ← `daily-digest`، Method **POST**، وأضف Header: `x-webhook-secret` = نفس النص العشوائي.
+7. (مُستحسن) **Authentication → SMTP Settings**: فعّل Custom SMTP بنفس حساب Resend، حتى تصل إيميلات التأكيد بدون تأخير.
 
 ## المرحلة 9 – التجربة قبل التشغيل (Checklist)
 - [ ] استمارة بنك الطعام: أرسل استمارة لنفسك، وأخرى كجهة محيلة – ظهرتا في **Foodbank requests**؟
@@ -91,6 +94,13 @@
 3. اترك النظام القديم يومين ثم أوقفه، واحتفظ بالشيتات القديمة كأرشيف.
 
 ---
+
+## المرحلة 11 – اقتراح المهام بالذكاء الاصطناعي (اختياري، تكلفته قروش في الشهر)
+1. أنشئ حساباً في **console.anthropic.com**، وأضف رصيداً صغيراً (مثلاً 5 دولارات تكفي شهوراً)، ثم **API Keys → Create key**.
+2. في Supabase ← **Edge Functions → Deploy a new function → Via Editor**، سمّها `suggest-tasks`، والصق `supabase/functions/suggest-tasks/index.ts`، ثم **Deploy**.
+3. **Edge Functions → Secrets** أضف `ANTHROPIC_API_KEY` = المفتاح.
+4. في لوحة الأدمن ← **Tasks** ← **✨ Suggest tasks with AI**. الاقتراحات تظهر "Suggested" ولا يراها أحد حتى توافقوا عليها.
+   (لا يُرسل للـAI أي اسم أو بيانات شخصية – فقط أعداد وأسماء الأدوار والمهام.)
 
 ## الحماية والنسخ الاحتياطي
 - فعّل **2FA** على Supabase و GitHub و Google.

@@ -15,7 +15,7 @@ The owner (Hassan) is learning; explain changes simply, in Arabic if he writes i
 - UK English in the interface. Dates in Europe/London.
 
 ## Before finishing a change
-1. Run the database tests: `TEST_DB=hub python3 tests/run_tests.py` (local Postgres; see README).
+1. Run the database tests: `tests/db.sh` (local Postgres 16; see README).
 2. Add a test in `tests/run_tests.py` for any new rule or function.
 3. Check pages on a phone width (390px) and desktop: `node tests/ui/preview.mjs`.
 4. Commit with a clear message.

@@ -6,7 +6,7 @@ const msg = $('#msg');
 // From the SCH Volunteer Agreement: "Skills/Training/Volunteering I would like"
 const INTERESTS = ['Workshop training', 'Food sorting', 'Learn to sell online', 'Horticulture / community gardening', 'Reception / office duties',
   'Shop / larder work', 'Arts and crafts', 'Charity shop work', 'Upcycling / recycling furniture', 'Creative redistribution', 'Employability skills'];
-let state = null, tab = 'home', rota = [], induction = [], openModule = null;
+let state = null, tab = 'home', rota = [], induction = [], openModule = null, uid = null;
 if (!configured) $('#notConnected').hidden = false;
 
 /* ---------------- Sign in / join ---------------- */
@@ -96,6 +96,7 @@ async function start() {
     state = await rpc('my_state');
     if (!state.registered) { await finishRegistration(); state = await rpc('my_state'); }
   } catch (err) { say(msg, err.message); $('#auth').hidden = false; return; }
+  uid = session.user.id;
   $('#auth').hidden = true; $('#app').hidden = false; $('#signOut').hidden = false;
   $('#who').innerHTML = esc(state.person.full_name) + '<br><span class="small">' + esc(state.roles.filter(r => r.status === 'approved').map(r => r.name).join(', ')) + '</span>';
   render();
@@ -108,10 +109,11 @@ function render() {
     $('#app').innerHTML = `<div class="card"><h1>Your account is not active</h1><p class="muted" style="margin-top:8px">Please speak to a manager at the hub.</p></div>`;
     return;
   }
-  const tabs = [['home', 'Home'], ['rota', 'Book shifts'], ['checkin', 'Check in'], ['induction', 'Induction'], ['details', 'My details']];
+  const tabs = [['home', 'Today'], ['checkin', 'Check in'], ['rota', 'Book shifts'], ['induction', 'Induction'], ['certs', 'Certificates'],
+    ['profile', 'Team profile'], ['news', 'Write news'], ['details', 'My details']];
   $('#app').innerHTML = `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div><div id="view"></div>`;
   $$('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; say(msg, ''); render(); }));
-  ({ home: viewHome, rota: viewRota, checkin: viewCheckin, induction: viewInduction, details: viewDetails })[tab]();
+  ({ home: viewHome, rota: viewRota, checkin: viewCheckin, induction: viewInduction, details: viewDetails, certs: viewCerts, profile: viewProfile, news: viewNews })[tab]();
 }
 
 function renderPending() {
@@ -138,6 +140,7 @@ function viewHome() {
       ${step(2, s2, 'Online induction', `${ind.passed} of ${ind.required} sections done.`, 'Start', 'induction')}
       ${step(3, s3, 'Book your first shift', 'Choose the days that suit you.', 'Book', 'rota')}
     </div></div>` : ''}
+    ${s3 ? '<div id="todayBox"><div class="card muted">Loading today…</div></div>' : ''}
     <div class="stats">
       <div class="stat dark"><b>${Number(state.month_hours || 0).toFixed(1)}</b><span>Hours this month</span></div>
       <div class="stat"><b>${state.roles.filter(r => r.status === 'approved').length}</b><span>Approved roles</span></div>
@@ -145,12 +148,157 @@ function viewHome() {
     <div class="card"><div class="between"><h2 style="margin:0">Your next shifts</h2>${s3 ? '<button class="btn ghost small" data-go="rota">Book more</button>' : ''}</div><div id="nextShifts" class="muted" style="margin-top:10px">Loading…</div></div>
     ${state.roles.some(r => r.status === 'requested') ? `<div class="msg info">Waiting for approval: ${esc(state.roles.filter(r => r.status === 'requested').map(r => r.name).join(', '))}</div>` : ''}`;
   bindGo();
+  if (s3) loadToday();
   loadRota().then(() => {
     const mine = rota.filter(x => x.mine).slice(0, 5);
     $('#nextShifts').innerHTML = mine.length ? mine.map(x => `<div class="shift"><div><b>${esc(fmtLong(x.date))}</b><div class="muted small">${esc(x.role)} · ${esc(x.start)}–${esc(x.end)}</div></div><span class="badge green">Booked</span></div>`).join('')
       : (s3 ? 'No shifts booked yet.' : 'Complete the steps above to start booking.');
   }).catch(() => { $('#nextShifts').textContent = 'No shifts booked yet.'; });
 }
+/* ---------- Today: tasks, routines, who's in ---------- */
+async function loadToday() {
+  let t;
+  try { t = await rpc('my_today'); } catch (err) { $('#todayBox').innerHTML = ''; return; }
+  const a = state.today.attendance;
+  const item = (kind, x) => `<label class="opt" style="margin-bottom:8px"><input type="checkbox" data-${kind}="${x.id}" ${x.done ? 'checked' : ''}>
+    <span style="align-items:flex-start;flex-wrap:wrap"><span style="flex:1;min-width:0">${x.priority === 'high' ? '<span class="badge red">Urgent</span> ' : ''}${x.overdue ? '<span class="badge amber">Overdue</span> ' : ''}<b>${esc(x.title)}</b>
+      ${x.details ? `<span class="muted small" style="display:block">${esc(x.details)}</span>` : ''}
+      <span class="muted small" style="display:block">For ${esc(x.for)}${x.done && x.done_by ? ' · done by ' + esc(x.done_by) : ''}</span></span></span></label>`;
+  const open = t.tasks.filter(x => !x.done).length + t.routines.filter(x => !x.done).length;
+  $('#todayBox').innerHTML = `<div class="card">
+    <div class="between"><div><h2 style="margin:0">Your day</h2><div class="muted small">${esc(fmtLong(t.date))}${t.roles.length ? ' · ' + esc(t.roles.join(', ')) : ''}</div></div>
+      ${a ? `<span class="badge green">Checked in ${esc(fmtTime(a.check_in))}</span>` : '<button class="btn primary small" data-go="checkin">Check in</button>'}</div>
+    ${t.tasks.length + t.routines.length ? `<p class="muted small" style="margin:12px 0 8px">${open ? open + ' to do' : 'All done – thank you! 🎉'}</p>
+      ${t.tasks.map(x => item('task', x)).join('')}${t.routines.length ? '<span class="lab">Every shift</span>' + t.routines.map(x => item('routine', x)).join('') : ''}`
+      : '<p class="muted" style="margin-top:12px">No tasks for you today. Ask the manager on duty where help is needed.</p>'}
+    ${t.team_today.length ? `<p class="small" style="margin:12px 0 0"><b>Also in today:</b> ${esc(t.team_today.join(', '))}</p>` : ''}</div>`;
+  bindGo();
+  $$('#todayBox [data-task]').forEach(c => c.addEventListener('change', async () => {
+    try { await rpc('complete_task', { p_task_id: Number(c.dataset.task), p_done: c.checked }); toast(c.checked ? 'Done – thank you!' : 'Marked as not done.'); loadToday(); }
+    catch (err) { c.checked = !c.checked; toast(err.message, true); }
+  }));
+  $$('#todayBox [data-routine]').forEach(c => c.addEventListener('change', async () => {
+    try { await rpc('complete_routine', { p_routine_id: Number(c.dataset.routine), p_done: c.checked }); toast(c.checked ? 'Done – thank you!' : 'Marked as not done.'); loadToday(); }
+    catch (err) { c.checked = !c.checked; toast(err.message, true); }
+  }));
+}
+
+/* ---------- Files ---------- */
+const MAX_MB = 5;
+async function uploadFile(bucket, file) {
+  if (!file) return null;
+  if (file.size > MAX_MB * 1024 * 1024) throw new Error(`The file is too big (max ${MAX_MB} MB).`);
+  if (!/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(file.type)) throw new Error('Please choose a photo (JPG/PNG) or a PDF.');
+  const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5);
+  const path = `${uid}/${Date.now()}.${ext}`;
+  must(await sb.storage.from(bucket).upload(path, file, { upsert: false, contentType: file.type }));
+  return path;
+}
+const publicUrl = (bucket, path) => path ? sb.storage.from(bucket).getPublicUrl(path).data.publicUrl : '';
+
+/* ---------- Certificates ---------- */
+const CERT_TYPES = ['Food Hygiene Level 2', 'Food Hygiene Level 3', 'Emergency First Aid at Work', 'First Aid at Work', 'DBS certificate', 'Safeguarding',
+  'Fire Marshal', 'Manual Handling', 'Mental Health First Aid', 'Other'];
+async function viewCerts() {
+  const list = must(await sb.from('certificates').select('*').order('created_at', { ascending: false }));
+  const hub = must(await sb.from('volunteer_certificates').select('cert_no,issued_at,verify_code,revoked').eq('revoked', false).order('issued_at', { ascending: false }));
+  const today = isoDate(new Date());
+  $('#view').innerHTML = `${hub.length ? `<div class="card" style="border-left:5px solid var(--teal)"><h2>Your volunteer certificates 🎉</h2>
+      <p class="muted">Issued by Staffordshire Community Hub. Open one to print it or save it as a PDF. Share the link with employers – they can check it is genuine.</p>
+      ${hub.map(c => `<div class="shift"><div><b>Certificate of Volunteering</b><div class="muted small">${esc(c.cert_no)} · issued ${esc(fmtDate(c.issued_at.slice(0, 10)))}</div></div>
+        <a class="btn primary small" target="_blank" rel="noopener" href="../certificate/?c=${esc(c.verify_code)}">Open</a></div>`).join('')}</div>` : ''}
+    <div class="card"><h2>Your training certificates</h2>
+    ${list.length ? list.map(c => {
+      const exp = c.expires_on && c.expires_on < today, soon = c.expires_on && !exp && c.expires_on <= addDays(today, 30);
+      return `<div class="shift"><div><b>${esc(c.cert_type)}</b> ${c.status === 'verified' ? '<span class="badge green">Checked</span>' : c.status === 'rejected' ? '<span class="badge red">Not accepted</span>' : '<span class="badge amber">Waiting for check</span>'}
+        ${exp ? '<span class="badge red">Expired</span>' : soon ? '<span class="badge amber">Expires soon</span>' : ''}
+        <div class="muted small">${[c.issuer, c.issued_on && 'issued ' + fmtDate(c.issued_on), c.expires_on && 'expires ' + fmtDate(c.expires_on)].filter(Boolean).map(esc).join(' · ')}${c.admin_note ? '<br>Note: ' + esc(c.admin_note) : ''}</div></div>
+        <div class="row">${c.file_path ? `<button class="btn ghost small" data-view="${esc(c.file_path)}">View</button>` : ''}${c.status === 'pending' ? `<button class="btn danger small" data-del="${c.id}">Delete</button>` : ''}</div></div>`;
+    }).join('') : '<p class="muted">No certificates yet.</p>'}</div>
+    <form class="card" id="certF" novalidate><h2>Add a certificate</h2>
+      <div class="grid2"><div><label for="c_type">Type</label><select id="c_type">${CERT_TYPES.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
+        <div><label for="c_other">If other, what?</label><input type="text" id="c_other" maxlength="100"></div></div>
+      <div class="grid3"><div><label for="c_issuer">Issued by</label><input type="text" id="c_issuer" maxlength="100"></div>
+        <div><label for="c_issued">Date issued</label><input type="date" id="c_issued"></div><div><label for="c_exp">Expiry date</label><input type="date" id="c_exp"></div></div>
+      <label for="c_file">Photo or PDF of the certificate <span class="hint" style="display:inline">(max ${MAX_MB} MB)</span></label><input type="file" id="c_file" accept="image/*,application/pdf">
+      <p class="muted small">Only you and the managers can see this file.</p>
+      <button class="btn primary block" type="submit">Upload certificate</button></form>`;
+  $$('[data-view]').forEach(b => b.addEventListener('click', async () => {
+    try { const d = must(await sb.storage.from('certificates').createSignedUrl(b.dataset.view, 120)); window.open(d.signedUrl, '_blank', 'noopener'); } catch (err) { toast(err.message, true); }
+  }));
+  $$('[data-del]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
+    try { must(await sb.from('certificates').delete().eq('id', Number(b.dataset.del))); toast('Deleted.'); viewCerts(); } catch (err) { toast(err.message, true); }
+  }, '…')));
+  $('#certF').addEventListener('submit', e => { e.preventDefault(); busy(e.submitter, async () => {
+    try {
+      const type = $('#c_type').value === 'Other' ? $('#c_other').value.trim() : $('#c_type').value;
+      if (type.length < 2) throw new Error('Please say what the certificate is.');
+      const file = $('#c_file').files[0]; if (!file) throw new Error('Please choose the photo or PDF of the certificate.');
+      const path = await uploadFile('certificates', file);
+      must(await sb.from('certificates').insert({ person_id: uid, cert_type: type, issuer: $('#c_issuer').value.trim() || null,
+        issued_on: $('#c_issued').value || null, expires_on: $('#c_exp').value || null, file_path: path }));
+      toast('Uploaded – a manager will check it.'); viewCerts();
+    } catch (err) { say(msg, err.message); }
+  }); });
+}
+
+/* ---------- Team profile (Meet the team) ---------- */
+async function viewProfile() {
+  const p = must(await sb.from('team_profiles').select('*').eq('person_id', uid).maybeSingle()) || {};
+  const st = { draft: ['', 'Not on the website'], pending: ['amber', 'Waiting for approval'], approved: ['green', 'On the website'], rejected: ['red', 'Not approved'] }[p.status || 'draft'];
+  $('#view').innerHTML = `<form class="card" id="tp" novalidate>
+    <div class="between"><h2 style="margin:0">Meet the team</h2><span class="badge ${st[0]}">${st[1]}</span></div>
+    <p class="muted">Introduce yourself on the hub's website. You decide what is shown, and nothing appears until you give permission and a manager approves it.</p>
+    ${p.admin_note ? `<div class="msg warn">Manager's note: ${esc(p.admin_note)}</div>` : ''}
+    <div class="row" style="align-items:center;gap:16px;margin-top:6px">
+      <img id="tp_img" alt="" src="${esc(publicUrl('avatars', p.photo_path))}" style="width:88px;height:88px;border-radius:50%;object-fit:cover;background:var(--bg);${p.photo_path ? '' : 'display:none'}">
+      <div><label for="tp_file" style="margin-top:0">Photo <span class="hint" style="display:inline">(optional)</span></label><input type="file" id="tp_file" accept="image/*"></div></div>
+    <div class="grid2"><div><label for="tp_name">Name to show</label><input type="text" id="tp_name" maxlength="80" value="${esc(p.display_name || state.person.full_name.split(' ')[0])}"></div>
+      <div><label for="tp_title">What you do</label><input type="text" id="tp_title" maxlength="80" value="${esc(p.job_title || '')}" placeholder="e.g. Foodbank volunteer"></div></div>
+    <label for="tp_bio">A few words about you <span class="hint" style="display:inline">(max 600 characters)</span></label>
+    <textarea id="tp_bio" maxlength="600" placeholder="Why you volunteer, what you enjoy, a fun fact…">${esc(p.bio || '')}</textarea>
+    <label class="opt" style="margin-top:14px"><input type="checkbox" id="tp_show" ${p.show_on_site ? 'checked' : ''}><span>Show my profile on the Staffordshire Community Hub website</span></label>
+    <div id="tp_consent" class="${p.show_on_site ? '' : 'reveal'}" style="margin-top:10px">
+      <p class="small muted">I give permission for my name, photo and the text above to be published on the hub's website. I can change or remove it at any time from this page.</p>
+      <label for="tp_sig">Signature: type your full name</label><input type="text" id="tp_sig" value="${esc(p.consent_signature || '')}"></div>
+    <button class="btn primary block" type="submit" style="margin-top:16px">Save</button></form>`;
+  let photo = p.photo_path || '';
+  $('#tp_show').addEventListener('change', e => $('#tp_consent').classList.toggle('reveal', !e.target.checked));
+  $('#tp_file').addEventListener('change', async e => {
+    try { photo = await uploadFile('avatars', e.target.files[0]); $('#tp_img').src = publicUrl('avatars', photo); $('#tp_img').style.display = ''; toast('Photo added. Press Save.'); }
+    catch (err) { toast(err.message, true); }
+  });
+  $('#tp').addEventListener('submit', e => { e.preventDefault(); busy(e.submitter, async () => {
+    try {
+      const r = await rpc('save_team_profile', { p: { display_name: $('#tp_name').value, job_title: $('#tp_title').value, bio: $('#tp_bio').value,
+        photo_path: photo, show_on_site: $('#tp_show').checked, consent_signature: $('#tp_sig').value } });
+      toast(r.status === 'pending' ? 'Saved – a manager will approve it before it appears.' : 'Saved. It is not shown on the website.'); viewProfile();
+    } catch (err) { say(msg, err.message); }
+  }); });
+}
+
+/* ---------- News ---------- */
+async function viewNews() {
+  const mine = must(await sb.from('news').select('*').eq('author_id', uid).order('created_at', { ascending: false }));
+  $('#view').innerHTML = `<form class="card" id="nf" novalidate><h2>Share some news</h2>
+    <p class="muted">An event, a big donation, a thank-you, a success story… A manager will check it before it appears on the website. Never include visitors' names or photos without their permission.</p>
+    <label for="n_title">Headline</label><input type="text" id="n_title" maxlength="140">
+    <label for="n_body">Story</label><textarea id="n_body" maxlength="4000" style="min-height:150px"></textarea>
+    <label for="n_img">Photo <span class="hint" style="display:inline">(optional)</span></label><input type="file" id="n_img" accept="image/*">
+    <button class="btn primary block" type="submit" style="margin-top:14px">Send for approval</button></form>
+    <div class="card"><h2>Your news</h2>${mine.length ? mine.map(n => `<div class="shift"><div><b>${esc(n.title)}</b><div class="muted small">${esc(fmtDate(n.created_at.slice(0, 10)))}${n.admin_note ? ' · ' + esc(n.admin_note) : ''}</div></div>
+      ${n.status === 'approved' ? '<span class="badge green">Published</span>' : n.status === 'rejected' ? '<span class="badge red">Not published</span>' : '<span class="badge amber">Waiting</span>'}</div>`).join('') : '<p class="muted">Nothing yet.</p>'}</div>`;
+  $('#nf').addEventListener('submit', e => { e.preventDefault(); busy(e.submitter, async () => {
+    try {
+      const title = $('#n_title').value.trim(), body = $('#n_body').value.trim();
+      if (title.length < 3 || body.length < 10) throw new Error('Please write a headline and a few sentences.');
+      const image_path = await uploadFile('news', $('#n_img').files[0]);
+      must(await sb.from('news').insert({ title, body, image_path, author_id: uid }));
+      toast('Thank you! A manager will check it.'); viewNews();
+    } catch (err) { say(msg, err.message); }
+  }); });
+}
+
 const bindGo = () => $$('[data-go]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.go; render(); }));
 
 /* ---------- Rota ---------- */
@@ -207,7 +355,7 @@ function viewCheckin() {
       const code = $('#code').value.trim(); if (!code) throw new Error("Please type today's door code first.");
       const pos = await locate();
       await rpc('check_in', { p_code: code, p_lat: pos.lat, p_lng: pos.lng, p_acc: pos.acc });
-      toast('You are checked in. Have a good shift!'); state = await rpc('my_state'); render();
+      toast('You are checked in. Here is your day!'); state = await rpc('my_state'); tab = 'home'; render();
     } catch (err) { say(msg, err.message); }
   }, 'Finding your location…'));
   $('#doOut')?.addEventListener('click', e => busy(e.currentTarget, async () => {
@@ -240,19 +388,23 @@ function viewModule(m) {
   if (!m) { openModule = null; return viewInduction(); }
   $('#view').innerHTML = `<div class="card"><button class="link" id="back">← All sections</button>
     <h2 style="margin-top:6px">${esc(m.title)}</h2><div style="font-size:17px">${paras(m.body)}</div></div>
-    <form class="card" id="quiz"><h2>Check your understanding</h2>
+    <form class="card" id="quiz"><h2>${m.questions.length ? 'Check your understanding' : 'Read and sign'}</h2>
     ${m.questions.map((q, i) => `<div class="field" data-f="q${i}"><span class="lab">${i + 1}. ${esc(q.q)}</span><div class="opts" style="grid-template-columns:minmax(0,1fr)">
       ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}"><span>${esc(o)}</span></label>`).join('')}</div></div>`).join('')}
+    <div class="field"><label for="sig">Sign: type your full name<span class="hint">By signing you confirm you have read and understood this section.</span></label>
+      <input type="text" id="sig" autocomplete="name" value="${esc(m.passed ? '' : '')}" placeholder="${esc(state.person.full_name)}"></div>
     <div class="msg" id="quizMsg" hidden></div>
-    <button class="btn primary block" type="submit">Submit answers</button></form>`;
+    <button class="btn primary block" type="submit">${m.questions.length ? 'Submit answers and sign' : 'Sign'}</button></form>`;
   $('#back').addEventListener('click', () => { openModule = null; viewInduction(); });
   $('#quiz').addEventListener('submit', async e => {
     e.preventDefault();
     const answers = m.questions.map((_, i) => { const c = $(`input[name=q${i}]:checked`); return c ? Number(c.value) : -1; });
     if (answers.includes(-1)) return say($('#quizMsg'), 'Please answer every question.');
+    const signature = $('#sig').value.trim();
+    if (signature.length < 2) return say($('#quizMsg'), 'Please type your full name to sign.');
     await busy(e.submitter, async () => {
       try {
-        const r = await rpc('submit_induction', { p_module_id: m.id, p_answers: answers });
+        const r = await rpc('submit_induction', { p_module_id: m.id, p_answers: answers, p_signature: signature });
         if (r.passed) { toast('Section complete!'); openModule = null; state = await rpc('my_state'); viewInduction(); }
         else say($('#quizMsg'), `${r.right} of ${r.total} correct. Have another look at the text above and try again.`, 'warn');
       } catch (err) { say($('#quizMsg'), err.message); }
@@ -275,6 +427,7 @@ function viewDetails() {
     <div class="card"><h2>About you</h2>
       <div class="grid2">${inp('full_name', 'Full name *')}${inp('phone', 'Mobile *', 'tel')}</div>
       <div class="grid2">${inp('dob', 'Date of birth *', 'date')}${inp('postcode', 'Postcode *', 'text', 'style="text-transform:uppercase" maxlength="9"')}</div>
+      ${inp('start_date', 'If you volunteered with us before joining online, when did you start?', 'date')}
       <div class="field"><label for="a_address">Address *</label><textarea id="a_address" name="address" style="min-height:70px">${v('address')}</textarea></div>
       ${inp('area', 'Area or neighbourhood where you are active', 'text', 'placeholder="e.g. Highfields, Stafford town centre"')}
       <div class="grid2">
@@ -308,12 +461,13 @@ function viewDetails() {
         <label class="opt"><input type="checkbox" name="decl_health_safety" ${p.declarations_at ? 'checked' : ''}><span>I have received information about health and safety in the building</span></label>
         <label class="opt"><input type="checkbox" name="decl_code_of_conduct" ${p.declarations_at ? 'checked' : ''}><span>I have read and agree to the SCH Code of Conduct (it is also part of the online induction)</span></label>
       </div>
-      <p class="muted small" style="margin-top:10px">Every new volunteer has a 12-week probation, which includes a one-to-one meeting with the manager. Ticking these boxes and submitting counts as your signature.</p></div>
+      <div class="field"><label for="a_signature">Signature: type your full name *</label><input type="text" id="a_signature" name="signature" value="${v('agreement_signature')}" autocomplete="name"></div>
+      <p class="muted small" style="margin-top:10px">Every new volunteer has a 12-week probation, which includes a one-to-one meeting with the manager. Your typed name and the date are saved as your signature.</p></div>
     <div class="row"><button class="btn ghost" type="button" id="saveDraft">Save for later</button><button class="btn primary" type="submit" style="flex:1">${p.application_completed_at ? 'Save changes' : 'Submit my details'}</button></div>
   </form>`;
   const collect = () => {
     const f = $('#app_f'), o = {};
-    ['full_name', 'phone', 'dob', 'postcode', 'address', 'emergency_name', 'emergency_relation', 'emergency_phone', 'medical_info', 'access_needs', 'skills',
+    ['full_name', 'phone', 'dob', 'start_date', 'signature', 'postcode', 'address', 'emergency_name', 'emergency_relation', 'emergency_phone', 'medical_info', 'access_needs', 'skills',
       'languages', 'availability_notes', 'dbs_status', 'dbs_number', 'dbs_issue_date', 'reference_name', 'reference_contact'].forEach(k => { o[k] = (f.elements[k]?.value ?? '').trim(); });
     o.area = (f.elements.area?.value ?? '').trim(); o.gender = f.elements.gender.value; o.ethnicity = (f.elements.ethnicity?.value ?? '').trim();
     o.interests = $$('input[name=interests]:checked', f).map(i => i.value);

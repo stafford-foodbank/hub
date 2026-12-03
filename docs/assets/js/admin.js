@@ -2,7 +2,8 @@
 import { sb, $, $$, esc, rpc, must, toast, say, busy, configured, fmtDate, fmtLong, fmtDateTime, fmtTime, isoDate, addDays, DAY, downloadCsv, locate, paras } from './lib.js';
 
 const msg = $('#msg');
-const TABS = [['overview', 'Overview'], ['approvals', 'Approvals'], ['people', 'People'], ['rota', 'Rota'], ['attendance', 'Attendance'], ['foodbank', 'Foodbank requests'], ['settings', 'Settings']];
+const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['approvals', 'Approvals'], ['people', 'People'], ['rota', 'Rota'], ['attendance', 'Attendance'],
+  ['foodbank', 'Foodbank requests'], ['certificates', 'Certificates'], ['content', 'News & team'], ['settings', 'Settings']];
 let tab = (location.hash.slice(1) || 'overview'), counts = {}, me = null;
 if (!configured) $('#notConnected').hidden = false;
 
@@ -29,7 +30,13 @@ async function start() {
 }
 
 async function refreshCounts() {
-  try { const o = await rpc('admin_overview'); counts = { approvals: o.pending_people + o.pending_roles, foodbank: o.new_requests }; return o; }
+  try {
+    const [o, todo] = await Promise.all([rpc('admin_overview'), rpc('admin_todo').catch(() => [])]);
+    o.todo = todo || [];
+    const n = k => o.todo.filter(x => x.kind === k).length;
+    counts = { approvals: o.pending_people + o.pending_roles, foodbank: o.new_requests, certificates: n('cert'), content: n('news') + n('team'), tasks: n('ai') + n('task') };
+    return o;
+  }
   catch { return null; }
 }
 
@@ -43,7 +50,8 @@ async function render() {
   drawTabs();
   $('#view').innerHTML = '<div class="card muted">Loading…</div>';
   try {
-    await ({ overview: () => viewOverview(o), approvals: viewApprovals, people: viewPeople, rota: viewRota, attendance: viewAttendance, foodbank: viewFoodbank, settings: viewSettings }[tab] || viewOverview)(o);
+    await ({ overview: () => viewOverview(o), tasks: viewTasks, approvals: viewApprovals, people: viewPeople, rota: viewRota, attendance: viewAttendance,
+      foodbank: viewFoodbank, certificates: viewCertificates, content: viewContent, settings: viewSettings }[tab] || viewOverview)(o);
   } catch (err) { say(msg, err.message); $('#view').innerHTML = ''; }
 }
 
@@ -59,7 +67,7 @@ function closeDrawer() { $('#drawerRoot').innerHTML = ''; removeEventListener('k
 function escClose(e) { if (e.key === 'Escape') closeDrawer(); }
 const kv = rows => `<dl class="kv">${rows.filter(r => r[1] !== undefined).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v === null || v === '' ? '<span class="muted">—</span>' : v}</dd>`).join('')}</dl>`;
 const yesno = v => v === true ? 'Yes' : v === false ? 'No' : '—';
-const statusBadge = s => `<span class="badge ${({ pending: 'amber', approved: 'green', rejected: 'red', inactive: '', requested: 'amber', new: 'amber', in_progress: 'blue', done: 'green', cancelled: '' })[s] || ''}">${esc(s.replace('_', ' '))}</span>`;
+const statusBadge = s => `<span class="badge ${({ pending: 'amber', approved: 'green', rejected: 'red', inactive: '', requested: 'amber', new: 'amber', in_progress: 'blue', done: 'green', cancelled: '', verified: 'green', open: 'blue', suggested: 'amber', draft: '' })[s] || ''}">${esc(String(s).replace('_', ' '))}</span>`;
 
 /* ---------------- Overview ---------------- */
 async function viewOverview(o) {
@@ -76,6 +84,9 @@ async function viewOverview(o) {
       <div class="stat"><b>${Number(o.hours_this_month).toFixed(0)}</b><span>Volunteer hours this month</span></div>
       <div class="stat"><b>${o.active_people}</b><span>Active volunteers & staff</span></div>
     </div>
+    <div class="card"><div class="between"><h2 style="margin:0">To do</h2><span class="muted small">Worked out from today's data</span></div>
+      ${(o.todo || []).length ? (o.todo || []).slice(0, 25).map(t => `<div class="shift"><div>${esc(t.text)}</div><a class="btn ghost small" href="#${esc(t.link)}">Open</a></div>`).join('')
+        : '<p class="muted" style="margin-top:10px">Nothing waiting. 🎉</p>'}</div>
     <div class="grid2" style="gap:14px">
       <div class="card"><h2>Here today</h2>${o.here_today.length ? `<div class="tablewrap"><table><thead><tr><th>Name</th><th>In</th><th>Out</th></tr></thead><tbody>
         ${o.here_today.map(h => `<tr><td>${esc(h.name)}</td><td>${esc(h.in)}</td><td>${esc(h.out || '–')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nobody has checked in yet today.</p>'}</div>
@@ -153,11 +164,15 @@ async function viewPeople() {
 }
 
 async function personDrawer(id) {
+  if (!peopleCache.length) peopleCache = must(await sb.from('people').select('*, person_roles(role_id,status,roles(name))').order('full_name'));
   const p = must(await sb.from('people').select('*').eq('id', id).single());
   const roles = must(await sb.from('roles').select('id,name').order('sort'));
   const pr = must(await sb.from('person_roles').select('role_id,status').eq('person_id', id));
   const notes = must(await sb.from('admin_notes').select('note,created_at').eq('person_id', id).order('created_at', { ascending: false }));
   const att = must(await sb.from('attendance').select('work_date,check_in,check_out,hours').eq('person_id', id).order('work_date', { ascending: false }).limit(10));
+  const certs = must(await sb.from('certificates').select('cert_type,status,expires_on').eq('person_id', id).order('created_at', { ascending: false }));
+  const signed = must(await sb.from('induction_progress').select('passed_at,signature,induction_modules(title)').eq('person_id', id));
+  const hubCerts = must(await sb.from('volunteer_certificates').select('id,cert_no,issued_at,verify_code,revoked').eq('person_id', id).order('issued_at', { ascending: false }));
   const prOf = rid => pr.find(x => x.role_id === rid)?.status || '';
   const body = openDrawer(`
     <h2>${esc(p.full_name)} ${statusBadge(p.status)}</h2>
@@ -176,17 +191,23 @@ async function personDrawer(id) {
       ['Availability', esc(p.availability_notes || '')], ['DBS', esc([p.dbs_status, p.dbs_number, p.dbs_issue_date].filter(Boolean).join(' · '))],
       ['Reference', esc([p.reference_name, p.reference_contact].filter(Boolean).join(' · '))], ['Photo consent', yesno(p.photo_consent)], ['Data consent', yesno(p.data_consent)],
       ['Area', esc(p.area || '')], ['Would like to do', esc((p.interests || []).join(', '))], ['Gender', esc(p.gender || '')], ['Ethnicity', esc(p.ethnicity || '')],
-      ['Agreement ticked', esc(fmtDateTime(p.declarations_at))],
+      ['Agreement signed', esc([p.agreement_signature, fmtDateTime(p.declarations_at)].filter(Boolean).join(' · '))], ['Started volunteering', esc(p.start_date ? fmtLong(p.start_date) : '')],
       ['Joined', esc(fmtDateTime(p.created_at))], ['Approved', esc(fmtDateTime(p.approved_at))], ['Details done', esc(fmtDateTime(p.application_completed_at))], ['Induction done', esc(fmtDateTime(p.induction_completed_at))]])}</div>
     <div class="card"><h3>Probation (12 weeks)</h3>${(() => {
-      if (!p.approved_at) return '<p class="muted">Starts when the person is approved.</p>';
-      const end = new Date(p.approved_at); end.setDate(end.getDate() + 84);
-      return kv([['Started', esc(fmtDateTime(p.approved_at))], ['Ends', esc(end.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))],
+      const startTs = p.start_date ? p.start_date + 'T12:00:00' : p.approved_at;
+      if (!startTs) return '<p class="muted">Starts when the person is approved.</p>';
+      const end = new Date(startTs); end.setDate(end.getDate() + 84);
+      return kv([['Started', esc(new Date(startTs).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))], ['Ends', esc(end.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))],
         ['Details + agreement', p.application_completed_at ? '✓' : 'not yet'], ['Online induction', p.induction_completed_at ? '✓' : 'not yet'],
         ['One-to-one meeting', p.one_to_one_at ? esc(fmtDate(p.one_to_one_at)) : 'not yet'], ['Signed off', p.signed_off_at ? esc(fmtDateTime(p.signed_off_at)) : 'not yet']]);
     })()}
       <div class="row" style="margin-top:12px"><input type="date" id="d_121" value="${esc(p.one_to_one_at || '')}" style="width:auto"><button class="btn ghost small" id="d_save121">Save one-to-one date</button>
       ${p.signed_off_at ? '' : `<button class="btn primary small" id="d_signoff" ${p.application_completed_at && p.induction_completed_at && p.one_to_one_at ? '' : 'disabled title="Needs details, induction and one-to-one first"'}>Sign off induction</button>`}</div></div>
+    <div class="card"><div class="between"><h3 style="margin:0">Certificates from the hub</h3><button class="btn primary small" id="d_issue">Issue a certificate</button></div>
+      ${hubCerts.length ? hubCerts.map(c => `<div class="shift"><div><b>${esc(c.cert_no)}</b> ${c.revoked ? '<span class="badge red">Withdrawn</span>' : ''}<div class="muted small">Issued ${esc(fmtDateTime(c.issued_at))}</div></div>
+        <div class="row"><a class="btn ghost small" target="_blank" rel="noopener" href="../certificate/?c=${esc(c.verify_code)}">Open</a>${c.revoked ? '' : `<button class="btn danger small" data-revoke="${c.id}">Withdraw</button>`}</div></div>`).join('') : '<p class="muted" style="margin-top:8px">None issued yet.</p>'}</div>
+    <div class="card"><h3>Induction signatures</h3>${signed.length ? signed.map(x => `<div class="small" style="padding:4px 0">✓ <b>${esc(x.induction_modules?.title)}</b> – signed “${esc(x.signature || '')}” ${esc(fmtDateTime(x.passed_at))}</div>`).join('') : '<p class="muted">None yet.</p>'}</div>
+    <div class="card"><h3>Certificates</h3>${certs.length ? certs.map(c => `<div class="small" style="padding:4px 0">${esc(c.cert_type)} ${statusBadge(c.status)}${c.expires_on ? ' · expires ' + esc(fmtDate(c.expires_on)) : ''}</div>`).join('') : '<p class="muted">None uploaded.</p>'}</div>
     <div class="card"><h3>Recent attendance</h3>${att.length ? `<div class="tablewrap"><table><thead><tr><th>Date</th><th>In</th><th>Out</th><th class="num">Hours</th></tr></thead><tbody>
       ${att.map(a => `<tr><td>${esc(fmtDate(a.work_date))}</td><td>${esc(fmtTime(a.check_in))}</td><td>${esc(fmtTime(a.check_out) || '–')}</td><td class="num">${a.hours ?? '–'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No attendance yet.</p>'}</div>
     <div class="card"><h3>Private notes <span class="hint" style="display:inline">(admins only)</span></h3>
@@ -205,6 +226,11 @@ async function personDrawer(id) {
       toast('Saved.'); closeDrawer(); render();
     } catch (err) { toast(err.message, true); }
   }));
+  $('#d_issue', body).addEventListener('click', () => issueCertificate(id));
+  $$('[data-revoke]', body).forEach(b => b.addEventListener('click', () => {
+    if (!confirmInline(b, 'Withdraw this certificate? The check page will show it as withdrawn.')) return;
+    busy(b, async () => { try { must(await sb.from('volunteer_certificates').update({ revoked: true, revoked_reason: 'Withdrawn by the hub' }).eq('id', Number(b.dataset.revoke))); toast('Withdrawn.'); personDrawer(id); } catch (err) { toast(err.message, true); } });
+  }));
   $('#d_save121', body).addEventListener('click', e => busy(e.currentTarget, async () => {
     try { must(await sb.from('people').update({ one_to_one_at: $('#d_121').value || null }).eq('id', id)); toast('Saved.'); personDrawer(id); } catch (err) { toast(err.message, true); }
   }));
@@ -215,6 +241,44 @@ async function personDrawer(id) {
     const note = $('#d_note').value.trim(); if (!note) return;
     try { must(await sb.from('admin_notes').insert({ person_id: id, note, created_by: me.id })); toast('Note added.'); personDrawer(id); } catch (err) { toast(err.message, true); }
   }));
+}
+
+/* ---------------- Issue a volunteer certificate ---------------- */
+const SKILLS = ['Reliable and punctual', 'Works well in a team', 'Friendly and respectful with visitors', 'Food hygiene and safe food handling',
+  'Stock handling and stock rotation', 'Customer service', 'Communication', 'Problem solving', 'Leadership and supervising others',
+  'Reception and office work', 'IT and digital skills', 'Workshops and creative activities'];
+async function issueCertificate(id) {
+  const f = await rpc('certificate_prefill', { p_person: id });
+  const meName = (peopleCache.find(p => p.id === me.id) || {}).full_name || '';
+  const body = openDrawer(`<h2>Issue a volunteer certificate</h2>
+    <p class="muted">This confirms that the person volunteered with the hub. It is signed with your name and can be checked online by employers.</p>
+    <div class="msg info">From the system: ${esc(f.hours)} hours over ${esc(f.shifts)} check-ins${f.induction_done ? ' · induction complete' : ''}${f.signed_off ? ' · signed off' : ''}${f.training.length ? ' · training: ' + esc(f.training.join(', ')) : ''}</div>
+    <label for="v_name">Name on the certificate</label><input type="text" id="v_name" value="${esc(f.name)}">
+    <div class="grid3"><div><label for="v_from">From</label><input type="date" id="v_from" value="${esc(f.from)}"></div>
+      <div><label for="v_to">To <span class="hint" style="display:inline">(empty = still volunteering)</span></label><input type="date" id="v_to"></div>
+      <div><label for="v_hours">Hours</label><input type="number" step="0.5" min="0" id="v_hours" value="${esc(f.hours)}"></div></div>
+    <p class="muted small">Add any hours from before the online system to the number above.</p>
+    <label for="v_roles">Roles</label><input type="text" id="v_roles" value="${esc(f.roles || '')}">
+    <span class="lab">Skills and qualities shown</span><div class="opts">${SKILLS.map(x => `<label class="opt"><input type="checkbox" value="${esc(x)}"><span>${esc(x)}</span></label>`).join('')}</div>
+    <label for="v_stmt">Your statement <span class="hint">A few sentences in your own words – what they did and what they are like.</span></label>
+    <textarea id="v_stmt" style="min-height:130px" maxlength="2000" placeholder="${esc(f.name.split(' ')[0])} has been a reliable and valued member of our Foodbank team…"></textarea>
+    <div class="grid2"><div><label for="v_sig">Signed by (type your full name)</label><input type="text" id="v_sig" value="${esc(meName)}"></div>
+      <div><label for="v_title">Your role</label><input type="text" id="v_title" value="Hub Manager"></div></div>
+    <button class="btn primary block" id="v_go" style="margin-top:16px">Issue and sign the certificate</button>`);
+  $('#v_go', body).addEventListener('click', e => busy(e.currentTarget, async () => {
+    try {
+      const stmt = $('#v_stmt').value.trim();
+      if (stmt.length < 20) throw new Error('Please write a short statement (at least one sentence).');
+      if ($('#v_sig').value.trim().length < 2) throw new Error('Please type your name to sign.');
+      const row = must(await sb.from('volunteer_certificates').insert({ person_id: id, person_name: $('#v_name').value.trim(), period_from: $('#v_from').value,
+        period_to: $('#v_to').value || null, hours: Number($('#v_hours').value) || 0, roles: $('#v_roles').value.trim() || null,
+        skills: $$('.opts input:checked', body).map(i => i.value), statement: stmt, signatory_name: $('#v_sig').value.trim(),
+        signatory_title: $('#v_title').value.trim() || null }).select('verify_code').single());
+      toast('Certificate issued. The volunteer can see it in their Certificates page.');
+      window.open('../certificate/?c=' + encodeURIComponent(row.verify_code), '_blank', 'noopener');
+      personDrawer(id);
+    } catch (err) { toast(err.message, true); }
+  }, 'Issuing…'));
 }
 
 /* ---------------- Rota ---------------- */
@@ -328,6 +392,131 @@ async function requestDrawer(id, reload) {
   }));
 }
 
+/* ---------------- Tasks ---------------- */
+async function viewTasks() {
+  const since = addDays(isoDate(new Date()), -7);
+  const [tasks, routines, people, roles] = await Promise.all([
+    sb.from('tasks').select('*, assignee:people!tasks_assigned_to_fkey(full_name), doer:people!tasks_done_by_fkey(full_name), role:roles(name)')
+      .or(`status.in.(open,suggested),done_at.gte.${since}`).order('due_date').then(must),
+    sb.from('routine_tasks').select('*').order('sort').then(must),
+    sb.from('people').select('id,full_name').eq('status', 'approved').order('full_name').then(must),
+    sb.from('roles').select('id,name').eq('active', true).order('sort').then(must)]);
+  const forOf = t => t.assignee ? t.assignee.full_name : t.role ? 'Everyone on ' + t.role.name : 'Everyone';
+  const row = t => `<div class="shift"><div>${t.priority === 'high' ? '<span class="badge red">Urgent</span> ' : ''}${t.source === 'ai' ? '<span class="badge teal">AI</span> ' : ''}<b>${esc(t.title)}</b>
+      <div class="muted small">${esc(forOf(t))} · due ${esc(fmtDate(t.due_date))}${t.details ? ' · ' + esc(t.details) : ''}${t.status === 'done' ? ' · done by ' + esc(t.doer?.full_name || '') + (t.done_note ? ': “' + esc(t.done_note) + '”' : '') : ''}</div></div>
+    <div class="row">${t.status === 'suggested' ? `<button class="btn small" data-t="${t.id}|open">Approve</button><button class="btn danger small" data-t="${t.id}|cancelled">Discard</button>`
+      : t.status === 'open' ? `<button class="btn ghost small" data-t="${t.id}|done">Done</button><button class="btn danger small" data-t="${t.id}|cancelled">Cancel</button>` : statusBadge('done')}</div></div>`;
+  const sug = tasks.filter(t => t.status === 'suggested'), open = tasks.filter(t => t.status === 'open'), done = tasks.filter(t => t.status === 'done');
+  $('#view').innerHTML = `
+    <form class="card" id="tf" novalidate><h2>New task</h2>
+      <div class="grid2"><div><label for="t_title">Task</label><input type="text" id="t_title" maxlength="200" placeholder="e.g. Sort the Tesco delivery"></div>
+        <div><label for="t_for">For</label><select id="t_for"><option value="">Everyone in that day</option>
+          <optgroup label="Everyone on a role">${roles.map(r => `<option value="r${r.id}">${esc(r.name)}</option>`).join('')}</optgroup>
+          <optgroup label="One person">${people.map(p => `<option value="p${p.id}">${esc(p.full_name)}</option>`).join('')}</optgroup></select></div></div>
+      <label for="t_details">Details <span class="hint" style="display:inline">(optional)</span></label><textarea id="t_details" style="min-height:70px"></textarea>
+      <div class="grid3"><div><label for="t_due">Date</label><input type="date" id="t_due" value="${isoDate(new Date())}"></div>
+        <div><label for="t_pri">Priority</label><select id="t_pri"><option value="normal">Normal</option><option value="high">Urgent</option></select></div>
+        <div><label>&nbsp;</label><button class="btn primary" type="submit" style="width:100%">Add task</button></div></div></form>
+    ${sug.length ? `<div class="card"><h2>Suggested by AI – check before they go out</h2>${sug.map(row).join('')}</div>` : ''}
+    <div class="card"><div class="between"><h2 style="margin:0">Open tasks (${open.length})</h2><button class="btn ghost small" id="aiBtn">✨ Suggest tasks with AI</button></div>${open.map(row).join('') || '<p class="muted">No open tasks.</p>'}</div>
+    <div class="card"><h2>Done in the last 7 days</h2>${done.map(row).join('') || '<p class="muted">Nothing yet.</p>'}</div>
+    <div class="card"><div class="between"><h2 style="margin:0">Every-shift tasks</h2><button class="btn ghost small" id="rAdd">Add</button></div>
+      <p class="muted small">These appear automatically on the "Today" screen of everyone working that role on those days.</p>
+      <div class="tablewrap"><table><thead><tr><th>Task</th><th>Role</th><th>Days</th><th>Active</th><th></th></tr></thead><tbody>
+      ${routines.map(r => `<tr data-rt="${r.id}"><td><input type="text" data-k="title" value="${esc(r.title)}" style="min-width:220px"><input type="text" data-k="details" value="${esc(r.details || '')}" placeholder="Details (optional)" style="margin-top:6px;font-size:14px;min-height:38px"></td>
+        <td><select data-k="role_id" style="min-width:140px"><option value="">Everyone</option>${roles.map(x => `<option value="${x.id}" ${r.role_id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td>
+        <td style="white-space:nowrap">${[1, 2, 3, 4, 5, 6, 7].map(d => `<label style="display:inline-block;margin:0 2px;font-weight:500;font-size:13px;text-align:center"><input type="checkbox" data-day="${d}" ${r.days.includes(d) ? 'checked' : ''}><br>${DAY[d][0]}</label>`).join('')}</td>
+        <td><input type="checkbox" data-k="active" ${r.active ? 'checked' : ''}></td><td><button class="btn small" data-rsave="${r.id}">Save</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  $('#tf').addEventListener('submit', e => { e.preventDefault(); busy(e.submitter, async () => {
+    const title = $('#t_title').value.trim(), f = $('#t_for').value;
+    if (title.length < 2) return toast('Please write the task.', true);
+    try {
+      must(await sb.from('tasks').insert({ title, details: $('#t_details').value.trim() || null, due_date: $('#t_due').value, priority: $('#t_pri').value,
+        assigned_to: f.startsWith('p') ? f.slice(1) : null, role_id: f.startsWith('r') ? Number(f.slice(1)) : null, created_by: me.id }));
+      toast('Task added.'); render();
+    } catch (err) { toast(err.message, true); }
+  }); });
+  $$('[data-t]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
+    const [id, st] = b.dataset.t.split('|');
+    try {
+      if (st === 'done') await rpc('complete_task', { p_task_id: Number(id), p_done: true });
+      else must(await sb.from('tasks').update({ status: st }).eq('id', Number(id)));
+      toast('Saved.'); render();
+    } catch (err) { toast(err.message, true); }
+  }, '…')));
+  $$('[data-rsave]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
+    const tr = b.closest('tr'), v = k => $(`[data-k=${k}]`, tr);
+    try {
+      must(await sb.from('routine_tasks').update({ title: v('title').value.trim(), details: v('details').value.trim() || null,
+        role_id: v('role_id').value ? Number(v('role_id').value) : null, days: $$('[data-day]:checked', tr).map(i => Number(i.dataset.day)), active: v('active').checked }).eq('id', Number(b.dataset.rsave)));
+      toast('Saved.');
+    } catch (err) { toast(err.message, true); }
+  }, '…')));
+  $('#rAdd').addEventListener('click', e => busy(e.currentTarget, async () => {
+    try { must(await sb.from('routine_tasks').insert({ title: 'New every-shift task', sort: routines.length + 1 })); render(); } catch (err) { toast(err.message, true); }
+  }));
+  $('#aiBtn').addEventListener('click', e => busy(e.currentTarget, async () => {
+    try {
+      const { data, error } = await sb.functions.invoke('suggest-tasks', { body: {} });
+      if (error) throw new Error('AI suggestions are not set up yet (see the setup guide, phase 11).');
+      toast(`${data?.added ?? 0} suggestions added – approve the ones you want.`); render();
+    } catch (err) { toast(err.message, true); }
+  }, 'Thinking…'));
+}
+
+/* ---------------- Certificates ---------------- */
+async function viewCertificates() {
+  const today = isoDate(new Date());
+  const all = must(await sb.from('certificates').select('*, person:people!certificates_person_id_fkey(full_name)').order('created_at', { ascending: false }));
+  const pending = all.filter(c => c.status === 'pending');
+  const expiring = all.filter(c => c.status === 'verified' && c.expires_on && c.expires_on <= addDays(today, 60));
+  const row = c => `<tr><td data-l="Person"><b>${esc(c.person?.full_name)}</b></td><td data-l="Certificate">${esc(c.cert_type)}<div class="muted small">${esc(c.issuer || '')}</div></td>
+    <td data-l="Expires">${c.expires_on ? (c.expires_on < today ? '<span class="badge red">Expired</span> ' : '') + esc(fmtDate(c.expires_on)) : '—'}</td><td data-l="Status">${statusBadge(c.status)}</td>
+    <td class="num">${c.file_path ? `<button class="btn ghost small" data-file="${esc(c.file_path)}">View</button> ` : ''}${c.status === 'pending' ? `<button class="btn small" data-cv="${c.id}|verified">Verify</button> <button class="btn danger small" data-cv="${c.id}|rejected">Reject</button>` : ''}</td></tr>`;
+  const table = rows => rows.length ? `<div class="tablewrap"><table class="stack"><thead><tr><th>Person</th><th>Certificate</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>` : '<p class="muted">None.</p>';
+  $('#view').innerHTML = `<div class="card"><h2>Waiting to be checked (${pending.length})</h2>${table(pending)}</div>
+    <div class="card"><h2>Expired or expiring in the next 60 days</h2>${table(expiring)}</div>
+    <div class="card"><div class="between"><h2 style="margin:0">All certificates</h2><button class="btn ghost small" id="ccsv">Download CSV</button></div><div style="margin-top:10px">${table(all)}</div></div>`;
+  $$('[data-file]').forEach(b => b.addEventListener('click', async () => {
+    try { const d = must(await sb.storage.from('certificates').createSignedUrl(b.dataset.file, 120)); window.open(d.signedUrl, '_blank', 'noopener'); } catch (err) { toast(err.message, true); }
+  }));
+  $$('[data-cv]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
+    const [id, st] = b.dataset.cv.split('|');
+    try { must(await sb.from('certificates').update({ status: st }).eq('id', Number(id))); toast(st === 'verified' ? 'Verified.' : 'Rejected.'); render(); } catch (err) { toast(err.message, true); }
+  }, '…')));
+  $('#ccsv').addEventListener('click', () => downloadCsv('certificates.csv', all.map(c => ({ person: c.person?.full_name, certificate: c.cert_type, issuer: c.issuer, issued: c.issued_on, expires: c.expires_on, status: c.status }))));
+}
+
+/* ---------------- News & team profiles ---------------- */
+async function viewContent() {
+  const pub = (bucket, path) => path ? sb.storage.from(bucket).getPublicUrl(path).data.publicUrl : '';
+  const news = must(await sb.from('news').select('*, author:people!news_author_id_fkey(full_name)').order('created_at', { ascending: false }).limit(60));
+  const team = must(await sb.from('team_profiles').select('*, person:people!team_profiles_person_id_fkey(full_name,status)').order('updated_at', { ascending: false }));
+  const newsRow = n => `<div class="card" style="background:var(--bg)"><div class="between"><div><b>${esc(n.title)}</b> ${statusBadge(n.status)}<div class="muted small">by ${esc(n.author?.full_name || '—')} · ${esc(fmtDateTime(n.created_at))}</div></div>
+      <div class="row">${n.status !== 'approved' ? `<button class="btn small" data-n="${n.id}|approved">Publish</button>` : `<button class="btn ghost small" data-n="${n.id}|rejected">Unpublish</button>`}
+      ${n.status === 'pending' ? `<button class="btn danger small" data-n="${n.id}|rejected">Reject</button>` : ''}<button class="btn danger small" data-ndel="${n.id}">Delete</button></div></div>
+    ${n.image_path ? `<img src="${esc(pub('news', n.image_path))}" alt="" style="max-width:240px;border-radius:10px;margin-top:10px">` : ''}<div style="margin-top:8px">${paras(n.body)}</div></div>`;
+  const teamRow = t => `<div class="shift"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">
+      ${t.photo_path ? `<img src="${esc(pub('avatars', t.photo_path))}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none">` : ''}
+      <div><b>${esc(t.display_name)}</b> ${statusBadge(t.status)}<div class="muted small">${esc(t.job_title || '')} · ${esc(t.person?.full_name)}${t.consent_signature ? ' · consent signed “' + esc(t.consent_signature) + '”' : ''}</div><div class="small">${esc(t.bio || '')}</div></div></div>
+    <div class="row">${t.status !== 'approved' && t.show_on_site ? `<button class="btn small" data-tp="${t.person_id}|approved">Approve</button>` : ''}${t.status === 'approved' || t.status === 'pending' ? `<button class="btn danger small" data-tp="${t.person_id}|rejected">${t.status === 'approved' ? 'Hide' : 'Reject'}</button>` : ''}</div></div>`;
+  $('#view').innerHTML = `<div class="card"><h2>News waiting (${news.filter(n => n.status === 'pending').length})</h2>${news.filter(n => n.status === 'pending').map(newsRow).join('') || '<p class="muted">Nothing waiting.</p>'}</div>
+    <div class="card"><h2>Meet the team profiles</h2><p class="muted small">Only approved profiles of active people, who signed their consent, appear on the website.</p>${team.map(teamRow).join('') || '<p class="muted">No profiles yet.</p>'}</div>
+    <div class="card"><h2>Published and older news</h2>${news.filter(n => n.status !== 'pending').map(newsRow).join('') || '<p class="muted">None yet.</p>'}</div>`;
+  $$('[data-n]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
+    const [id, st] = b.dataset.n.split('|');
+    try { must(await sb.from('news').update({ status: st }).eq('id', Number(id))); toast(st === 'approved' ? 'Published on the website.' : 'Not shown on the website.'); render(); } catch (err) { toast(err.message, true); }
+  }, '…')));
+  $$('[data-ndel]').forEach(b => b.addEventListener('click', () => {
+    if (!confirmInline(b, 'Delete this news item?')) return;
+    busy(b, async () => { try { must(await sb.from('news').delete().eq('id', Number(b.dataset.ndel))); toast('Deleted.'); render(); } catch (err) { toast(err.message, true); } }, '…');
+  }));
+  $$('[data-tp]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
+    const [pid, st] = b.dataset.tp.split('|');
+    try { must(await sb.from('team_profiles').update({ status: st }).eq('person_id', pid)); toast(st === 'approved' ? 'Profile is now on the website.' : 'Profile hidden.'); render(); } catch (err) { toast(err.message, true); }
+  }, '…')));
+}
+
 /* ---------------- Settings: hub, roles, induction ---------------- */
 async function viewSettings() {
   const s = must(await sb.from('settings').select('*').eq('id', 1).single());
@@ -413,7 +602,7 @@ function moduleDrawer(m, roles) {
       const questions = $$('.q', body).map((q, i) => {
         const options = $('[data-qo]', q).value.split('\n').map(x => x.trim()).filter(Boolean);
         const answer = Number($('[data-qa]', q).value) - 1, text = $('[data-qq]', q).value.trim();
-        if (!text || options.length < 2 || !(answer >= 0 && answer < options.length)) throw new Error(`Question ${i + 1}: add the question, at least 2 answers, and the number of the correct one.`);
+        if (!text || options.length < 2 || !(answer >= 0 && answer < options.length)) throw new Error(`Question ${i + 1}: add the question, at least 2 answers, and the number of the correct one. (Sections with no questions are "read and sign".)`);
         return { q: text, options, answer };
       });
       const row = { title: $('#m_title').value.trim(), body: $('#m_body').value.trim(), role_id: $('#m_role').value ? Number($('#m_role').value) : null,

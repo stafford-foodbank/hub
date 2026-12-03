@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Volunteer certificate – Staffordshire Community Hub</title>
+<link rel="icon" href="../images/hub-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700;800&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Dancing+Script:wght@600&display=swap" rel="stylesheet">
+<style>
+:root { --ink:#14323a; --muted:#55686c; --teal:#1f7a6c; --teal-d:#12343b; --gold:#b8862b; --orange:#e4572e; --line:#dfe6e3; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: #eef1ef; color: var(--ink); font: 16px/1.55 Inter, system-ui, sans-serif; }
+.bar { max-width: 1000px; margin: 18px auto; padding: 0 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.check { display: flex; align-items: center; gap: 10px; background: #e5f4ec; color: #1e7b4a; padding: 10px 14px; border-radius: 12px; font-weight: 600; }
+.check.bad { background: #fdecea; color: #c0392b; }
+.btn { min-height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: var(--orange); color: #fff; font: 600 15px Inter, sans-serif; cursor: pointer; }
+.btn.ghost { background: #fff; color: var(--teal); border: 1.5px solid var(--teal); }
+.sheet { max-width: 1000px; margin: 0 auto 40px; background: #fff; aspect-ratio: 297 / 210; position: relative; box-shadow: 0 20px 50px -30px rgba(18,52,59,.5); padding: 3.2%; }
+.frame { position: absolute; inset: 2.2%; border: 2px solid var(--teal-d); }
+.frame::after { content: ""; position: absolute; inset: 6px; border: 1px solid var(--gold); }
+.inner { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 3% 7% 0; }
+.logo { width: 11%; min-width: 60px; }
+.kicker { font: 700 clamp(9px, 1.3vw, 13px) "DM Sans", sans-serif; letter-spacing: .25em; text-transform: uppercase; color: var(--gold); margin-top: 1%; }
+h1 { font: 700 clamp(20px, 4vw, 42px)/1.1 "Libre Baskerville", serif; margin: .6% 0 0; color: var(--teal-d); }
+.presented { font: italic clamp(11px, 1.6vw, 16px) "Libre Baskerville", serif; color: var(--muted); margin-top: 2%; }
+.name { font: 700 clamp(22px, 4.6vw, 48px)/1.15 "Libre Baskerville", serif; color: var(--ink); margin: .8% 0 1%; padding: 0 4% .6%; border-bottom: 1.5px solid var(--gold); }
+.lead { font-size: clamp(10px, 1.55vw, 16px); max-width: 82%; }
+.facts { display: flex; gap: 4%; justify-content: center; margin: 1.6% 0 1%; width: 100%; }
+.facts div { min-width: 0; }
+.facts b { display: block; font: 800 clamp(14px, 2.6vw, 26px) "DM Sans", sans-serif; color: var(--teal); }
+.facts span { font-size: clamp(8px, 1.1vw, 12px); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.skills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: .6% 0; }
+.skills span { border: 1px solid var(--teal); color: var(--teal); border-radius: 999px; padding: 1px 10px; font-size: clamp(8px, 1.1vw, 12px); font-weight: 600; }
+.statement { font: italic clamp(10px, 1.45vw, 15px)/1.55 "Libre Baskerville", serif; color: #2a3d42; max-width: 80%; margin: .8% 0 0; }
+.foot { margin-top: auto; width: 100%; display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 4%; gap: 4%; }
+.sig { text-align: left; }
+.sig .script { font: 600 clamp(18px, 3.2vw, 34px) "Dancing Script", cursive; color: var(--teal-d); line-height: 1; padding: 0 4px 2px; border-bottom: 1px solid var(--ink); min-width: 15em; }
+.sig small, .meta small { display: block; font-size: clamp(8px, 1.1vw, 12px); color: var(--muted); margin-top: 4px; }
+.meta { text-align: right; font-size: clamp(8px, 1.1vw, 12px); color: var(--muted); }
+.revoked { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.revoked span { transform: rotate(-18deg); border: 4px solid #c0392b; color: #c0392b; font: 800 clamp(24px, 6vw, 64px) "DM Sans", sans-serif; padding: 6px 24px; background: rgba(255,255,255,.85); }
+.empty { max-width: 560px; margin: 60px auto; background: #fff; padding: 28px; border-radius: 16px; text-align: center; }
+@media (max-width: 640px) { .sheet { aspect-ratio: auto; min-height: 560px; } .foot { flex-direction: column; align-items: center; gap: 14px; } .sig, .meta { text-align: center; } .sig .script { min-width: 0; } }
+@media print {
+  @page { size: A4 landscape; margin: 0; }
+  body { background: #fff; } .bar { display: none; }
+  .sheet { max-width: none; width: 297mm; height: 210mm; margin: 0; box-shadow: none; aspect-ratio: auto; }
+}
+</style>
+</head>
+<body>
+<div class="bar"><div class="check" id="check">Checking certificate…</div>
+  <div style="display:flex;gap:8px"><button class="btn ghost" id="copy" hidden>Copy check link</button><button class="btn" id="print" hidden>Print or save as PDF</button></div></div>
+<div id="out"></div>
+<script type="module">
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../assets/js/config.js';
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const long = d => new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const code = new URLSearchParams(location.search).get('c') || '';
+const check = document.getElementById('check');
+async function load() {
+  if (window.__CERT) return window.__CERT;                       // preview
+  if (code.length < 10) return null;
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/public_certificate`, { method: 'POST',
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: code }) });
+  return r.ok ? r.json() : null;
+}
+const c = await load().catch(() => null);
+if (!c) {
+  check.className = 'check bad'; check.textContent = '✗ Certificate not found';
+  document.getElementById('out').innerHTML = '<div class="empty"><h2>We could not find this certificate</h2><p>Please check the link, or contact Staffordshire Community Hub, 18 Gaolgate Street, Stafford ST16 2BQ.</p></div>';
+} else {
+  if (c.revoked) { check.className = 'check bad'; check.textContent = '✗ This certificate has been withdrawn by Staffordshire Community Hub' + (c.revoked_reason ? ': ' + c.revoked_reason : ''); }
+  else check.textContent = `✓ Genuine certificate issued by Staffordshire Community Hub · ${c.cert_no}`;
+  const hours = Number(c.hours);
+  document.getElementById('out').innerHTML = `<section class="sheet" aria-label="Certificate"><div class="frame"></div><div class="inner">
+    <img class="logo" src="../images/hub-logo.png" alt="Staffordshire Community Hub">
+    <div class="kicker">Staffordshire Community Hub CIC</div>
+    <h1>Certificate of Volunteering</h1>
+    <div class="presented">This is to certify that</div>
+    <div class="name">${esc(c.name)}</div>
+    <div class="lead">has volunteered with Staffordshire Community Hub${c.roles ? ` as part of our <b>${esc(c.roles)}</b>` : ''}, supporting people in Stafford through Stafford Foodbank, the Community Social Supermarket and the Surplus Food Project.</div>
+    <div class="facts"><div><b>${esc(long(c.from))}</b><span>From</span></div><div><b>${c.to ? esc(long(c.to)) : 'Present'}</b><span>To</span></div>${hours > 0 ? `<div><b>${esc(hours % 1 ? hours.toFixed(1) : hours)}</b><span>Hours given</span></div>` : ''}</div>
+    ${c.skills?.length ? `<div class="skills">${c.skills.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
+    <p class="statement">“${esc(c.statement)}”</p>
+    <div class="foot"><div class="sig"><div class="script">${esc(c.signatory)}</div><small>${esc(c.signatory)}${c.signatory_title ? ', ' + esc(c.signatory_title) : ''} · Staffordshire Community Hub</small></div>
+      <div class="meta">Issued ${esc(long(c.issued))}<small>Certificate ${esc(c.cert_no)} · check it is genuine at<br>${esc(location.origin + location.pathname)}?c=…</small></div></div>
+    </div>${c.revoked ? '<div class="revoked"><span>WITHDRAWN</span></div>' : ''}</section>`;
+  const pr = document.getElementById('print'), cp = document.getElementById('copy');
+  pr.hidden = false; cp.hidden = false;
+  pr.addEventListener('click', () => print());
+  cp.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); cp.textContent = 'Link copied ✓'; } catch { cp.textContent = location.href; } });
+  document.title = `Certificate – ${c.name}`;
+}
+</script>
+</body>
+</html>

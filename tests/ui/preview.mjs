@@ -8,11 +8,13 @@ const root = path.resolve('docs'); const out = path.resolve('tests/ui/shots'); f
 
 const STUB = `export function createClient(){ const M = window.__MOCK || {rpc:{},tables:{}};
   const q = t => { const c = { _s:false, select(){return c}, eq(){return c}, order(){return c}, limit(){return c}, gte(){return c}, lte(){return c},
-    single(){c._s=true;return c}, update(){return c}, insert(){return c}, delete(){return c},
+    single(){c._s=true;return c}, maybeSingle(){c._s=true;return c}, or(){return c}, in(){return c}, update(){return c}, insert(){return c}, delete(){return c},
     then(r,j){ let d = M.tables[t] || []; if (c._s) d = d[0]; return Promise.resolve({data:d,error:null}).then(r,j); } }; return c; };
   return { auth:{ getSession: async()=>({data:{session:M.session||null}}), getUser: async()=>({data:{user:M.session?.user}}), onAuthStateChange(){},
     signOut: async()=>({}), signInWithPassword: async()=>({data:{},error:null}), signUp: async()=>({data:{},error:null}) },
-    rpc: async(n,a)=>({data: typeof M.rpc[n]==='function' ? M.rpc[n](a) : M.rpc[n], error:null}), from: q }; }`;
+    rpc: async(n,a)=>({data: typeof M.rpc[n]==='function' ? M.rpc[n](a) : M.rpc[n], error:null}), from: q,
+    storage: { from: () => ({ upload: async()=>({data:{},error:null}), getPublicUrl: p => ({data:{publicUrl:'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22><rect width=%2240%22 height=%2240%22 fill=%22%23c9ded9%22/></svg>'}}), createSignedUrl: async()=>({data:{signedUrl:'#'},error:null}) }) },
+    functions: { invoke: async()=>({data:{added:0},error:null}) } }; }`;
 const CONFIG = `export const SUPABASE_URL='https://demo.supabase.co'; export const SUPABASE_ANON_KEY='demo'; export const SITE_URL='https://example.org';`;
 
 const today = new Date(); const iso = d => new Date(d.getTime() - d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
@@ -24,7 +26,17 @@ const rota = []; for (let i=0;i<14;i++){ const d=days(i); const dow=new Date(d+'
 const person = {id:'u1',full_name:'Hassan Mohammed',email:'hassan@example.org',phone:'07700 900123',status:'approved',is_admin:true,person_type:'staff',application_completed_at:'2026-12-01',induction_completed_at:null,dob:'1995-03-02',address:'1 High St',postcode:'ST16 2BQ',dbs_status:'have',data_consent:true,photo_consent:true,created_at:'2026-11-30T10:00:00Z',approved_at:'2026-11-30T12:00:00Z'};
 const MOCK = { session:{user:{id:'u1',email:'hassan@example.org'}}, tables:{}, rpc:{
   is_admin:true,
-  my_state:{signed_in:true,registered:true,person,roles:[{id:1,name:'Foodbank team',status:'approved'},{id:4,name:'Barber',status:'requested'}],induction:{required:5,passed:3},can_book:false,today:{date:iso(today),attendance:null},month_hours:12.5},
+  my_state:{signed_in:true,registered:true,person:{...person,induction_completed_at:'2026-12-02'},roles:[{id:1,name:'Foodbank team',status:'approved'},{id:4,name:'Barber',status:'requested'}],induction:{required:3,passed:3},can_book:true,today:{date:iso(today),attendance:{check_in:new Date(today.getTime()-3600e3).toISOString(),check_out:null}},month_hours:12.5},
+  my_today:{date:iso(today),roles:['Foodbank team'],team_today:['Amira','Tom','Priya'],
+    tasks:[{id:1,title:'Phone the bakery about Friday\'s bread',details:'Ask if they can drop off before 10am.',priority:'high',for:'you',done:false},
+      {id:2,title:'Sort the Tesco delivery',details:null,priority:'normal',for:'everyone',done:false,overdue:true},
+      {id:3,title:'Put up the Christmas collection poster',for:'Foodbank team',done:true,done_by:'Amira'}],
+    routines:[{id:1,title:'Check and record fridge and freezer temperatures',details:'Tell a manager if a fridge is above 5°C.',for:'Foodbank team',done:true,done_by:'Tom'},
+      {id:2,title:'Check use-by dates and rotate stock',for:'Foodbank team',done:false}]},
+  certificate_prefill:{name:'Amira Khan',from:'2025-03-01',hours:142.5,shifts:48,roles:'Foodbank team, Community Hub',induction_done:true,signed_off:true,training:['Food Hygiene Level 2']},
+  admin_todo:[{kind:'approve',text:'Approve or reject Sarah Jones',link:'approvals'},{kind:'foodbank',text:'Foodbank request SFB-261202-0041 (ALLERGY)',link:'foodbank'},
+    {kind:'shift',text:'Foodbank team on Thu 04 Dec needs 3 more',link:'rota'},{kind:'cert',text:'Check Food Hygiene Level 2 certificate from Tom Brown',link:'certificates'},
+    {kind:'news',text:'Approve news: Christmas collection',link:'content'},{kind:'ai',text:'Review AI-suggested task: Plan Christmas hamper packing day',link:'tasks'}],
   get_rota: rota,
   get_induction:[{id:1,title:'Welcome to Staffordshire Community Hub',body:'Thank you for volunteering with us.\\n\\nEvery visitor is treated with dignity.',questions:[{q:'What should you do if you cannot make a shift?',options:['Just not turn up','Cancel it as early as possible','Send a friend']}],passed:true},
     {id:2,title:'Health and safety',body:'Lift with your legs.',questions:[{q:'Fire exits should be…',options:['Kept clear','Used for boxes']}],passed:true},
@@ -48,7 +60,18 @@ MOCK.tables = {
     {id:2,name:'Community Hub',days:[2,3,4,5],start_time:'09:30:00',end_time:'16:00:00',min_per_day:2,max_per_day:4,bookable:true,active:true},
     {id:4,name:'Barber',days:[6],start_time:'11:00:00',end_time:'14:00:00',min_per_day:1,max_per_day:2,bookable:true,active:true},
     {id:7,name:'Manager',days:[1,2,3,4,5,6],start_time:'09:30:00',end_time:'16:00:00',min_per_day:0,max_per_day:3,bookable:false,active:true}],
-  induction_modules:[{id:1,title:'Welcome to Staffordshire Community Hub',questions:[{}, {}],role_id:null,active:true},{id:5,title:'Food hygiene',questions:[{}],role_id:1,active:true}],
+  induction_modules:[{id:1,title:'Code of Conduct',questions:[{}, {}],role_id:null,active:true},{id:5,title:'Essentials of Food Hygiene',questions:[{}],role_id:null,active:true}],
+  tasks:[{id:1,title:'Plan Christmas hamper packing day',details:'Pick a date and ask for 8 volunteers.',status:'suggested',source:'ai',priority:'normal',due_date:days(2)},
+    {id:2,title:'Phone the bakery about Friday\'s bread',status:'open',source:'admin',priority:'high',due_date:days(0),assignee:{full_name:'Hassan Mohammed'}},
+    {id:3,title:'Sort the Tesco delivery',status:'open',source:'admin',priority:'normal',due_date:days(-1)},
+    {id:4,title:'Put up the Christmas poster',status:'done',source:'admin',priority:'normal',due_date:days(-1),role:{name:'Foodbank team'},doer:{full_name:'Amira Khan'},done_note:'In the window'}],
+  routine_tasks:[{id:1,title:'Check and record fridge and freezer temperatures',details:'Tell a manager if above 5°C.',role_id:1,days:[1,2,3,4,5,6],active:true},{id:2,title:'Open up: lights on, signs out, door code on the board',role_id:2,days:[2,3,4,5],active:true}],
+  certificates:[{id:1,cert_type:'Food Hygiene Level 2',issuer:'Highfield',issued_on:'2025-01-10',expires_on:days(20),status:'verified',file_path:'u1/a.pdf',person:{full_name:'Tom Brown'}},
+    {id:2,cert_type:'Emergency First Aid at Work',issuer:'St John Ambulance',issued_on:'2026-11-01',expires_on:'2029-11-01',status:'pending',file_path:'u1/b.pdf',person:{full_name:'Amira Khan'}}],
+  news:[{id:1,title:'Christmas collection starts Monday',body:'We are collecting tins, toiletries and treats for Christmas hampers. Drop them at 18 Gaolgate Street, Tuesday to Friday.',status:'pending',created_at:'2026-12-02T18:00:00Z',author:{full_name:'Amira Khan'}}],
+  team_profiles:[{person_id:'u2',display_name:'Amira',job_title:'Foodbank volunteer',bio:'I joined in 2024 and love meeting everyone on Tuesdays.',status:'pending',show_on_site:true,consent_signature:'Amira Khan',photo_path:'u2/a.jpg',person:{full_name:'Amira Khan',status:'approved'}}],
+  volunteer_certificates:[{id:1,cert_no:'SCH-2026-0001',issued_at:'2026-12-03T09:00:00Z',verify_code:'a1b2c3d4e5f6',revoked:false}],
+  induction_progress:[{passed_at:'2026-12-02T20:00:00Z',signature:'Hassan Mohammed',induction_modules:{title:'Code of Conduct'}}],
 };
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -66,7 +89,10 @@ async function shot(page, url, file, { w = 390, h = 844, full = true, mock = tru
       if (fs.existsSync(ff)) return r.fulfill({ path: ff, contentType: ff.endsWith('.js') ? 'text/javascript' : undefined }); return r.fulfill({ status: 404, body: '' }); }
     return r.abort();
   });
-  await p.addInitScript(m => { window.__MOCK = m; }, MOCK);
+  await p.addInitScript(m => { window.__MOCK = m; window.__CERT = { cert_no:'SCH-2026-0001', name:'Amira Khan', from:'2025-03-01', to:null, hours:142.5, roles:'Foodbank team',
+    skills:['Reliable and punctual','Works well in a team','Food hygiene and safe food handling','Customer service'],
+    statement:'Amira has been a reliable and valued member of our Foodbank team since March 2025. She is always kind and respectful with visitors, follows food hygiene rules carefully and is happy to help new volunteers settle in.',
+    signatory:'Eileen Jordan', signatory_title:'Hub Manager', issued:'2026-12-03T09:00:00Z', revoked:false }; }, MOCK);
   await p.goto('http://local' + url); await p.waitForTimeout(700);
   if (before) { await before(p); await p.waitForTimeout(500); }
   const wide = await p.evaluate(() => { const W = document.documentElement.clientWidth; return [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > W + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('.tabs,.tablewrap')).slice(0, 4).map(e => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right)); });
@@ -78,6 +104,16 @@ await shot(null, '/foodbank/', 'foodbank-phone.png', { mock: false, before: asyn
 await shot(null, '/foodbank/', 'foodbank-desktop.png', { w: 1280, h: 900, full: false, mock: false });
 await shot(null, '/volunteer/', 'vol-home-phone.png');
 await shot(null, '/volunteer/', 'vol-rota-phone.png', { before: async p => { await p.click('[data-tab=rota]'); } });
+await shot(null, '/volunteer/', 'vol-certs-phone.png', { before: async p => { await p.click('[data-tab=certs]'); } });
+await shot(null, '/volunteer/', 'vol-profile-phone.png', { before: async p => { await p.click('[data-tab=profile]'); } });
+await shot(null, '/volunteer/', 'vol-news-phone.png', { before: async p => { await p.click('[data-tab=news]'); } });
+await shot(null, '/admin/#tasks', 'admin-tasks.png', { w: 1280, h: 900 });
+await shot(null, '/admin/#certificates', 'admin-certs.png', { w: 1280, h: 900 });
+await shot(null, '/admin/#content', 'admin-content.png', { w: 1280, h: 900 });
+await shot(null, '/admin/#people', 'admin-person.png', { w: 1280, h: 900, before: async p => { await p.click('[data-pid]'); } });
+await shot(null, '/certificate/', 'certificate.png', { w: 1100, h: 860, full: false, mock: false });
+await shot(null, '/certificate/', 'certificate-phone.png', { mock: false });
+await shot(null, '/admin/#people', 'admin-issue.png', { w: 1280, h: 1400, before: async p => { await p.click('[data-pid]'); await p.waitForTimeout(600); await p.click('#d_issue'); } });
 await shot(null, '/volunteer/', 'vol-induction-phone.png', { before: async p => { await p.click('[data-tab=induction]'); } });
 await shot(null, '/volunteer/', 'vol-details-phone.png', { before: async p => { await p.click('[data-tab=details]'); } });
 await shot(null, '/admin/', 'admin-overview.png', { w: 1280, h: 900 });
