@@ -6,7 +6,8 @@
 //
 // Secrets (Supabase → Edge Functions → Secrets):
 //   RESEND_API_KEY   – from resend.com
-//   FROM_EMAIL       – e.g. "Staffordshire Community Hub <hub@staffordshirecommunityhub.org>" (domain verified in Resend)
+//   FROM_EMAIL       – e.g. "Staffordshire Community Hub <info@staffordshirecommunityhub.org>" (domain verified in Resend;
+//                      info@ is a real address, so replies reach the team)
 //   WEBHOOK_SECRET   – any long random text; the same value goes in the webhook's "x-webhook-secret" header
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 

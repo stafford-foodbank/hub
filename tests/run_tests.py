@@ -304,5 +304,7 @@ expect_ok("admin tries to change the number and withdraws it", "update volunteer
 c = json.loads(run(f"select public_certificate('{code}')", anon=True)[1])
 check("number cannot be changed; check page shows it was withdrawn", c["cert_no"].startswith("SCH-") and c["revoked"] is True, c)
 
+check("admin alerts go to the hub's own address, not the old Gmail", run("select admin_emails::text from settings where id=1")[1] == "{manager@staffordshirecommunityhub.org}", run("select admin_emails::text from settings where id=1")[1])
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

@@ -70,7 +70,7 @@
 3. في Supabase ← **Edge Functions → Deploy a new function → Via Editor**، سمّها `notify`، والصق محتوى `supabase/functions/notify/index.ts`، ثم **Deploy**.
 4. **Edge Functions → Secrets** أضف:
    - `RESEND_API_KEY` = المفتاح من Resend
-   - `FROM_EMAIL` = `Staffordshire Community Hub <hub@staffordshirecommunityhub.org>`
+   - `FROM_EMAIL` = `Staffordshire Community Hub <info@staffordshirecommunityhub.org>` (عنوان حقيقي، فإذا ردّ أحد على الإيميل تصل رسالته إلى الفريق)
    - `WEBHOOK_SECRET` = نص عشوائي طويل
 5. **Database → Webhooks → Create a new hook** (ثلاث مرات أو مرتين):
    - جدول `people` – أحداث **Insert** و **Update**
