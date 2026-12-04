@@ -1,5 +1,6 @@
 // Volunteer portal: join → approval → application → induction → book shifts → check in/out
-import { sb, $, $$, esc, rpc, must, toast, say, busy, configured, fmtDate, fmtLong, fmtTime, isoDate, addDays, locate, paras } from './lib.js';
+import { sb, $, $$, esc, rpc, must, toast, say, busy, configured, fmtDate, fmtLong, fmtTime, fmtDateTime, isoDate, addDays, locate, paras } from './lib.js';
+import { sigPad, sigPadHtml } from './sigpad.js';
 import { SITE_URL } from './config.js';
 
 const msg = $('#msg');
@@ -391,20 +392,24 @@ function viewModule(m) {
     <form class="card" id="quiz"><h2>${m.questions.length ? 'Check your understanding' : 'Read and sign'}</h2>
     ${m.questions.map((q, i) => `<div class="field" data-f="q${i}"><span class="lab">${i + 1}. ${esc(q.q)}</span><div class="opts" style="grid-template-columns:minmax(0,1fr)">
       ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}"><span>${esc(o)}</span></label>`).join('')}</div></div>`).join('')}
-    <div class="field"><label for="sig">Sign: type your full name<span class="hint">By signing you confirm you have read and understood this section.</span></label>
-      <input type="text" id="sig" autocomplete="name" value="${esc(m.passed ? '' : '')}" placeholder="${esc(state.person.full_name)}"></div>
+    <div class="field"><label for="sig">Your full name<span class="hint">By signing you confirm you have read and understood this section.</span></label>
+      <input type="text" id="sig" autocomplete="name" value="${esc(state.person.full_name || '')}"></div>
+    <div class="field" data-f="drawn">${sigPadHtml('modSig', 'Signature')}<div class="err">Please sign in the box.</div></div>
     <div class="msg" id="quizMsg" hidden></div>
     <button class="btn primary block" type="submit">${m.questions.length ? 'Submit answers and sign' : 'Sign'}</button></form>`;
   $('#back').addEventListener('click', () => { openModule = null; viewInduction(); });
+  const pad = sigPad($('#modSig'), { onInk: () => $('[data-f=drawn]').classList.remove('bad') });
+  $('#modSigClear').addEventListener('click', () => pad.clear());
   $('#quiz').addEventListener('submit', async e => {
     e.preventDefault();
     const answers = m.questions.map((_, i) => { const c = $(`input[name=q${i}]:checked`); return c ? Number(c.value) : -1; });
     if (answers.includes(-1)) return say($('#quizMsg'), 'Please answer every question.');
     const signature = $('#sig').value.trim();
     if (signature.length < 2) return say($('#quizMsg'), 'Please type your full name to sign.');
+    if (!pad.signed()) { $('[data-f=drawn]').classList.add('bad'); return say($('#quizMsg'), 'Please sign in the box with your finger or mouse.'); }
     await busy(e.submitter, async () => {
       try {
-        const r = await rpc('submit_induction', { p_module_id: m.id, p_answers: answers, p_signature: signature });
+        const r = await rpc('submit_induction', { p_module_id: m.id, p_answers: answers, p_signature: signature, p_drawing: pad.data() });
         if (r.passed) { toast('Section complete!'); openModule = null; state = await rpc('my_state'); viewInduction(); }
         else say($('#quizMsg'), `${r.right} of ${r.total} correct. Have another look at the text above and try again.`, 'warn');
       } catch (err) { say($('#quizMsg'), err.message); }
@@ -461,8 +466,10 @@ function viewDetails() {
         <label class="opt"><input type="checkbox" name="decl_health_safety" ${p.declarations_at ? 'checked' : ''}><span>I have received information about health and safety in the building</span></label>
         <label class="opt"><input type="checkbox" name="decl_code_of_conduct" ${p.declarations_at ? 'checked' : ''}><span>I have read and agree to the SCH Code of Conduct (it is also part of the online induction)</span></label>
       </div>
-      <div class="field"><label for="a_signature">Signature: type your full name *</label><input type="text" id="a_signature" name="signature" value="${v('agreement_signature')}" autocomplete="name"></div>
-      <p class="muted small" style="margin-top:10px">Every new volunteer has a 12-week probation, which includes a one-to-one meeting with the manager. Your typed name and the date are saved as your signature.</p></div>
+      <div class="field"><label for="a_signature">Your full name *</label><input type="text" id="a_signature" name="signature" value="${v('agreement_signature') || v('full_name')}" autocomplete="name"></div>
+      <div class="field" data-f="agree_drawn">${p.agreement_drawing ? `<p class="msg ok" style="margin:0 0 8px">You signed on ${esc(fmtDateTime(p.declarations_at))}. Sign again below only if you want to replace your signature.</p>` : ''}
+        ${sigPadHtml('agSig', p.agreement_drawing ? 'Signature' : 'Signature *')}<div class="err">Please sign in the box.</div></div>
+      <p class="muted small" style="margin-top:10px">Every new volunteer has a 12-week probation, which includes a one-to-one meeting with the manager.</p></div>
     <div class="row"><button class="btn ghost" type="button" id="saveDraft">Save for later</button><button class="btn primary" type="submit" style="flex:1">${p.application_completed_at ? 'Save changes' : 'Submit my details'}</button></div>
   </form>`;
   const collect = () => {
@@ -474,9 +481,16 @@ function viewDetails() {
     ['decl_nature', 'decl_health_safety', 'decl_code_of_conduct'].forEach(k => { o[k] = f.elements[k].checked; });
     o.photo_consent = f.elements.photo_consent.value === '' ? null : f.elements.photo_consent.value === 'true';
     o.data_consent = f.elements.data_consent.checked;
+    if (agPad.signed()) o.signature_drawing = agPad.data();
     return o;
   };
+  const agPad = sigPad($('#agSig'), { onInk: () => $('[data-f=agree_drawn]').classList.remove('bad') });
+  $('#agSigClear').addEventListener('click', () => agPad.clear());
   const save = async (submit, btn) => busy(btn, async () => {
+    if (submit && !p.agreement_drawing && !agPad.signed()) {
+      $('[data-f=agree_drawn]').classList.add('bad'); $('[data-f=agree_drawn]').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return say(msg, 'Please sign the Volunteer Agreement in the box.');
+    }
     try {
       await rpc('save_application', { p: collect(), p_submit: submit });
       state = await rpc('my_state');

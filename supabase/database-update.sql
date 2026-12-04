@@ -1,0 +1,317 @@
+-- =====================================================================
+-- DATABASE UPDATE – brings an existing Staffordshire Community Hub database up to date.
+--
+-- Use this on the LIVE Supabase project: SQL Editor → New query → paste all → Run.
+--   • Adds only what is missing (migrations 008, 009 and 010) and leaves everything else as it is.
+--   • Safe to run again and again.
+--   • At the end it shows a table: every line should say OK.
+-- For a brand-new, empty project, run the files in supabase/migrations/ in order instead (001 → 010).
+-- =====================================================================
+
+-- Check the earlier files (001–007) are there before changing anything
+do $$ begin
+  if to_regclass('public.people') is null or to_regclass('public.foodbank_requests') is null
+     or to_regclass('public.induction_progress') is null or to_regclass('public.volunteer_certificates') is null then
+    raise exception 'This database is missing the earlier setup (files 001–007). Run them first, in order – see SETUP-AR, stage 2.';
+  end if;
+end $$;
+
+-- ######################## 008_professional_emails ########################
+-- =====================================================================
+-- Use the hub's own email address for admin alerts instead of the old Gmail.
+-- manager@ is an alias that arrives in the manager's inbox.
+-- Only changes the setting if it still has the old Gmail, so a list that an
+-- admin has already edited in Admin → Settings is left alone.
+-- =====================================================================
+
+update public.settings
+   set admin_emails = '{manager@staffordshirecommunityhub.org}',
+       updated_at = now()
+ where id = 1
+   and admin_emails = '{staffordshirecommunityhub@gmail.com}';
+
+-- ######################## 009_signed_copies ########################
+-- =====================================================================
+-- 009 – Signed copies by email
+--   • Foodbank form: the person (or referrer) now signs with a finger.
+--     The signature is kept with the request, and the "notify" function emails a
+--     signed PDF copy, laid out like the paper form, to the foodbank inbox.
+--   • Settings: foodbank_email = where the signed foodbank forms go.
+--     Signed copies contain health and refugee details, so the function only sends
+--     them to addresses on the hub's own domain (never to a personal Gmail).
+--   • Induction records and volunteer certificates are emailed as PDFs by the
+--     same function (no database change needed for those).
+-- Run once in Supabase → SQL Editor, after 001–008.
+-- =====================================================================
+
+alter table public.foodbank_requests
+  add column if not exists signature jsonb;   -- {"w":width,"h":height,"s":[[x,y,x,y,…],…]} from the signature pad
+
+alter table public.settings
+  add column if not exists foodbank_email text default 'staffordfoodbank@staffordshirecommunityhub.org';
+
+do $$ begin
+  alter table public.settings add constraint settings_foodbank_email_check
+    check (foodbank_email is null or foodbank_email ~ '^[^\s@]+@[^\s@]+\.[^\s@]+$');
+exception when duplicate_object then null; end $$;
+
+-- Same as in 003, plus the signature.
+create or replace function public.submit_foodbank_request(p jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  s settings;
+  v_by text := p->>'submitted_by';
+  v_name text := btrim(regexp_replace(coalesce(p->>'full_name', ''), '\s+', ' ', 'g'));
+  v_phone_key text := regexp_replace(coalesce(p->>'phone', ''), '\D', '', 'g');
+  v_pc text := upper(btrim(regexp_replace(coalesce(p->>'postcode', ''), '\s+', ' ', 'g')));
+  v_pc_key text; v_name_key text; v_dob date;
+  v_total int; v_recent int; v_matched text; v_stage text; v_alert boolean := false;
+  v_id bigint; v_ref text;
+  v_allergies boolean := (p->>'allergies')::boolean;
+  v_sig jsonb := case when jsonb_typeof(p->'signature') = 'object' then p->'signature' end;
+begin
+  -- basic checks
+  if coalesce(p->>'website', '') <> '' then return jsonb_build_object('ok', true, 'ref', 'OK'); end if;  -- bot trap
+  if v_by not in ('self', 'referrer') then raise exception 'Please say who is filling in the form.'; end if;
+  if v_by = 'referrer' then
+    if coalesce(btrim(p->>'referrer_org'), '') = '' or coalesce(btrim(p->>'referrer_email'), '') !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then
+      raise exception 'Please enter your organisation and a valid work email.';
+    end if;
+    if (p->>'client_consent')::boolean is not true then
+      raise exception 'Please confirm the person has agreed to this referral.';
+    end if;
+  end if;
+  if length(v_name) < 2 then raise exception 'Please enter the full name.'; end if;
+  if length(coalesce(btrim(p->>'address'), '')) < 5 then raise exception 'Please enter the address.'; end if;
+  if v_pc !~ '^[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}$' then raise exception 'Please enter a valid UK postcode.'; end if;
+  begin v_dob := (p->>'dob')::date; exception when others then v_dob := null; end;
+  if v_dob is null or v_dob > london_today() or v_dob < date '1900-01-01' then raise exception 'Please enter a valid date of birth.'; end if;
+  if v_phone_key like '44%' and length(v_phone_key) = 12 then v_phone_key := '0' || substr(v_phone_key, 3); end if;
+  if length(v_phone_key) not between 10 and 13 then raise exception 'Please enter a valid phone number.'; end if;
+  if coalesce(btrim(p->>'crisis'), '') = '' then raise exception 'Please describe the crisis.'; end if;
+  if coalesce(btrim(p->>'employment'), '') = '' then raise exception 'Please choose a status.'; end if;
+  if v_allergies is null or (p->>'hygiene') is null or (p->>'pets') is null then raise exception 'Please answer the allergy, hygiene and pet questions.'; end if;
+  if v_allergies and coalesce(btrim(p->>'allergy_details'), '') = '' then raise exception 'Please give details of the allergies.'; end if;
+  if (p->>'agreed_rules')::boolean is not true or (p->>'data_consent')::boolean is not true then
+    raise exception 'Please agree to the rules and to us keeping this information.';
+  end if;
+  -- signature: optional here (an old copy of the page may still be open), required by the new page
+  if v_sig is not null and not (case when jsonb_typeof(v_sig->'s') = 'array' and jsonb_typeof(v_sig->'w') = 'number' and jsonb_typeof(v_sig->'h') = 'number'
+                                     then jsonb_array_length(v_sig->'s') between 1 and 300 and length(v_sig::text) <= 60000 else false end) then
+    raise exception 'The signature could not be read. Please clear it and sign again.';
+  end if;
+
+  -- simple flood protection
+  if (select count(*) from foodbank_requests where phone_key = v_phone_key and created_at > now() - interval '10 minutes') >= 2
+     or (select count(*) from foodbank_requests where created_at > now() - interval '10 minutes') >= 40 then
+    raise exception 'We have just received this form. Please wait a few minutes before sending it again.';
+  end if;
+
+  v_pc_key := replace(v_pc, ' ', '');
+  v_name_key := lower(regexp_replace(v_name, '[^A-Za-z]', '', 'g'));
+
+  -- same person = same phone, OR same date of birth with the same name or the same postcode
+  select * into s from settings where id = 1;
+  select count(*) + 1,
+         count(*) filter (where created_at >= now() - make_interval(months => s.foodbank_window_months)) + 1,
+         string_agg(distinct case
+           when phone_key = v_phone_key then 'phone'
+           when name_key = v_name_key then 'name + date of birth'
+           else 'postcode + date of birth' end, ', ')
+    into v_total, v_recent, v_matched
+  from foodbank_requests
+  where status <> 'cancelled'
+    and (phone_key = v_phone_key or (dob = v_dob and (name_key = v_name_key or postcode_key = v_pc_key)));
+
+  v_stage := case
+    when v_recent > s.foodbank_max_visits then 'LIMIT: ' || v_recent || ' visits in ' || s.foodbank_window_months || ' months – extenuating circumstances only'
+    when v_recent = s.foodbank_max_visits then 'LIMIT reached: visit ' || v_recent || ' of ' || s.foodbank_max_visits
+    when v_recent = s.foodbank_max_visits - 1 then 'Visit ' || v_recent || ' – one visit left before the limit'
+    when v_total = 1 then 'Visit 1 – emergency hamper'
+    when v_total = 2 then 'Visit 2 – offer organiser support'
+    else 'Visit ' || v_total || ' – Community Social Supermarket plan' end;
+  v_alert := v_recent >= s.foodbank_max_visits - 1;
+
+  v_id  := nextval(pg_get_serial_sequence('public.foodbank_requests', 'id'));
+  v_ref := 'SFB-' || to_char(now() at time zone 'Europe/London', 'YYMMDD') || '-' || lpad(v_id::text, 4, '0');
+  insert into foodbank_requests (
+    id, ref, people_fed,
+    submitted_by, referrer_org, referrer_name, referrer_email, referrer_phone, client_consent,
+    full_name, address, postcode, dob, email, phone, phone_key, postcode_key, name_key,
+    crisis, employment, under5, under10, under18, adults, refugee, refugee_count,
+    allergies, allergy_details, hygiene, hygiene_details, pets, pet_details, further_info,
+    agreed_rules, data_consent, visit_total, visit_recent, matched_on, stage, limit_alert, signature)
+  overriding system value
+  values (
+    v_id, v_ref,
+    least(greatest(coalesce((p->>'under5')::int, 0), 0), 20) + least(greatest(coalesce((p->>'under10')::int, 0), 0), 20)
+      + least(greatest(coalesce((p->>'under18')::int, 0), 0), 20) + least(greatest(coalesce((p->>'adults')::int, 1), 0), 20),
+    v_by, nullif(btrim(p->>'referrer_org'), ''), nullif(btrim(p->>'referrer_name'), ''), nullif(btrim(p->>'referrer_email'), ''),
+    nullif(btrim(p->>'referrer_phone'), ''), coalesce((p->>'client_consent')::boolean, v_by = 'self'),
+    left(v_name, 120), left(btrim(p->>'address'), 300), v_pc, v_dob, nullif(btrim(p->>'email'), ''), left(btrim(p->>'phone'), 20),
+    v_phone_key, v_pc_key, v_name_key,
+    left(btrim(p->>'crisis'), 2000), left(btrim(p->>'employment'), 160),
+    least(greatest(coalesce((p->>'under5')::int, 0), 0), 20), least(greatest(coalesce((p->>'under10')::int, 0), 0), 20),
+    least(greatest(coalesce((p->>'under18')::int, 0), 0), 20), least(greatest(coalesce((p->>'adults')::int, 1), 0), 20),
+    coalesce((p->>'refugee')::boolean, false), least(greatest(coalesce((p->>'refugee_count')::int, 0), 0), 20),
+    v_allergies, nullif(left(btrim(p->>'allergy_details'), 800), ''),
+    (p->>'hygiene')::boolean, nullif(left(btrim(p->>'hygiene_details'), 300), ''),
+    (p->>'pets')::boolean, nullif(left(btrim(p->>'pet_details'), 200), ''),
+    nullif(left(btrim(p->>'further_info'), 2000), ''),
+    true, true, v_total, v_recent, v_matched, v_stage, v_alert, v_sig);
+  return jsonb_build_object('ok', true, 'ref', v_ref);
+end $$;
+
+-- ######################## 010_drawn_signatures ########################
+-- =====================================================================
+-- 010 – Signatures drawn with a finger (like on paper)
+--   • Volunteer Agreement (My details) and every induction section now have a
+--     signature box, as well as the typed name.
+--   • The drawings are kept with the person / the induction section, and appear in the
+--     signed induction record PDF that the "notify" function emails to the managers.
+-- Safe to run more than once. Run after 001–009.
+-- =====================================================================
+
+alter table public.induction_progress add column if not exists drawing jsonb;          -- {"w","h","s":[[x,y,…],…]}
+alter table public.people             add column if not exists agreement_drawing jsonb;
+
+-- Is this a signature from the signature box? (same shape as the foodbank form)
+create or replace function public.valid_drawing(j jsonb)
+returns boolean language sql immutable set search_path = public as $$
+  select case when jsonb_typeof(j) = 'object' and jsonb_typeof(j->'s') = 'array'
+                   and jsonb_typeof(j->'w') = 'number' and jsonb_typeof(j->'h') = 'number'
+              then jsonb_array_length(j->'s') between 1 and 300 and length(j::text) <= 60000
+              else false end
+$$;
+
+-- ---------- Induction: typed name + drawn signature ----------
+-- (the drawing is optional here so an old copy of the page still works; the new page asks for it)
+drop function if exists public.submit_induction(bigint, int[], text);
+create or replace function public.submit_induction(p_module_id bigint, p_answers int[], p_signature text, p_drawing jsonb default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  m induction_modules;
+  v_total int; v_right int := 0; i int; v_left int;
+  v_sig text := btrim(coalesce(p_signature, ''));
+begin
+  if not is_approved() then raise exception 'Your account is waiting for approval.'; end if;
+  if length(v_sig) < 2 then raise exception 'Please type your full name to sign this section.'; end if;
+  if p_drawing is not null and not valid_drawing(p_drawing) then
+    raise exception 'The signature could not be read. Please clear it and sign again.';
+  end if;
+  select * into m from induction_modules where id = p_module_id and id in (select required_modules(v_uid));
+  if not found then raise exception 'Induction section not found.'; end if;
+  v_total := jsonb_array_length(m.questions);
+  for i in 0 .. v_total - 1 loop
+    if p_answers[i + 1] is not distinct from (m.questions -> i ->> 'answer')::int then v_right := v_right + 1; end if;
+  end loop;
+  if v_right = v_total then
+    insert into induction_progress (person_id, module_id, signature, drawing) values (v_uid, p_module_id, v_sig, p_drawing)
+      on conflict (person_id, module_id) do update
+        set signature = excluded.signature, drawing = coalesce(excluded.drawing, induction_progress.drawing), passed_at = now();
+    select count(*) into v_left from required_modules(v_uid) rm
+      where rm not in (select module_id from induction_progress where person_id = v_uid);
+    if v_left = 0 then
+      perform trusted();
+      update people set induction_completed_at = coalesce(induction_completed_at, now()) where id = v_uid;
+    end if;
+  end if;
+  return jsonb_build_object('passed', v_right = v_total, 'right', v_right, 'total', v_total);
+end $$;
+
+revoke execute on function public.submit_induction(bigint, int[], text, jsonb) from public, anon;
+grant execute on function public.submit_induction(bigint, int[], text, jsonb) to authenticated;
+
+-- ---------- Volunteer Agreement: same as in 006, plus the drawn signature ----------
+create or replace function public.save_application(p jsonb, p_submit boolean default false)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  r people;
+  missing text[] := '{}';
+  v_sig text := btrim(coalesce(p->>'signature', ''));
+  v_decl boolean := coalesce((p->>'decl_nature')::boolean, false) and coalesce((p->>'decl_health_safety')::boolean, false)
+                    and coalesce((p->>'decl_code_of_conduct')::boolean, false) and length(v_sig) >= 2;
+  v_draw jsonb := case when jsonb_typeof(p->'signature_drawing') = 'object' then p->'signature_drawing' end;
+begin
+  select * into r from people where id = v_uid;
+  if not found then raise exception 'Please join first.'; end if;
+  if r.status <> 'approved' then raise exception 'Your account is waiting for approval.'; end if;
+  if v_draw is not null and not valid_drawing(v_draw) then
+    raise exception 'The signature could not be read. Please clear it and sign again.';
+  end if;
+
+  perform trusted();
+  update people set
+    full_name          = coalesce(nullif(btrim(p->>'full_name'), ''), full_name),
+    phone              = coalesce(nullif(btrim(p->>'phone'), ''), phone),
+    dob                = nullif(p->>'dob', '')::date,
+    start_date         = nullif(p->>'start_date', '')::date,
+    address            = nullif(btrim(p->>'address'), ''),
+    postcode           = upper(nullif(btrim(p->>'postcode'), '')),
+    area               = nullif(btrim(p->>'area'), ''),
+    interests          = coalesce((select array_agg(x) from jsonb_array_elements_text(coalesce(p->'interests', '[]')) x), '{}'),
+    gender             = nullif(btrim(p->>'gender'), ''),
+    ethnicity          = nullif(btrim(p->>'ethnicity'), ''),
+    emergency_name     = nullif(btrim(p->>'emergency_name'), ''),
+    emergency_relation = nullif(btrim(p->>'emergency_relation'), ''),
+    emergency_phone    = nullif(btrim(p->>'emergency_phone'), ''),
+    medical_info       = nullif(btrim(p->>'medical_info'), ''),
+    access_needs       = nullif(btrim(p->>'access_needs'), ''),
+    skills             = nullif(btrim(p->>'skills'), ''),
+    languages          = nullif(btrim(p->>'languages'), ''),
+    availability_notes = nullif(btrim(p->>'availability_notes'), ''),
+    dbs_status         = nullif(p->>'dbs_status', ''),
+    dbs_number         = nullif(btrim(p->>'dbs_number'), ''),
+    dbs_issue_date     = nullif(p->>'dbs_issue_date', '')::date,
+    reference_name     = nullif(btrim(p->>'reference_name'), ''),
+    reference_contact  = nullif(btrim(p->>'reference_contact'), ''),
+    photo_consent      = (p->>'photo_consent')::boolean,
+    data_consent       = (p->>'data_consent')::boolean,
+    declarations_at    = case when v_decl then coalesce(declarations_at, now()) else null end,
+    agreement_signature = case when v_decl then v_sig else null end,
+    agreement_drawing   = case when not v_decl then null when v_draw is not null then v_draw else agreement_drawing end
+  where id = v_uid
+  returning * into r;
+
+  if p_submit then
+    if r.dob is null then missing := array_append(missing, 'date of birth'); end if;
+    if r.address is null then missing := array_append(missing, 'address'); end if;
+    if r.postcode is null then missing := array_append(missing, 'postcode'); end if;
+    if r.emergency_name is null or r.emergency_phone is null then missing := array_append(missing, 'emergency contact'); end if;
+    if r.dbs_status is null then missing := array_append(missing, 'DBS question'); end if;
+    if r.data_consent is not true then missing := array_append(missing, 'data consent'); end if;
+    if r.declarations_at is null then missing := array_append(missing, 'the three agreement ticks and your signature'); end if;
+    if r.start_date is not null and r.start_date > london_today() then raise exception 'Your start date cannot be in the future.'; end if;
+    if r.dob is not null and r.dob > london_today() - interval '16 years' then
+      raise exception 'Volunteers must be 16 or over. Please speak to the manager.';
+    end if;
+    if array_length(missing, 1) > 0 then
+      raise exception 'Please complete: %', array_to_string(missing, ', ');
+    end if;
+    update people set application_completed_at = coalesce(application_completed_at, now()) where id = v_uid;
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+revoke execute on function public.valid_drawing(jsonb) from public, anon;
+
+-- ######################## Result ########################
+select item as "Check", result as "Result" from (values
+  (1, 'Tables from the first setup (001–007)',
+      case when to_regclass('public.volunteer_certificates') is not null then 'OK' else 'MISSING' end),
+  (2, 'Admin alerts use the hub''s own address (008)',
+      case when (select 'staffordshirecommunityhub@gmail.com' = any(admin_emails) from public.settings where id = 1)
+           then 'Still the old Gmail – change it in Admin → Settings' else 'OK' end),
+  (3, 'Foodbank form signature (009)',
+      case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'foodbank_requests' and column_name = 'signature') then 'OK' else 'MISSING' end),
+  (4, 'Foodbank inbox setting (009)',
+      case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'settings' and column_name = 'foodbank_email') then 'OK' else 'MISSING' end),
+  (5, 'Drawn signatures: induction and Volunteer Agreement (010)',
+      case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'induction_progress' and column_name = 'drawing')
+            and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'people' and column_name = 'agreement_drawing')
+            and exists (select 1 from pg_proc where proname = 'submit_induction' and pronargs = 4) then 'OK' else 'MISSING' end),
+  (6, 'Admin emails now',  (select array_to_string(admin_emails, ', ') from public.settings where id = 1)),
+  (7, 'Foodbank inbox now', (select coalesce(foodbank_email, '(not set)') from public.settings where id = 1))
+) t(n, item, result) order by n;

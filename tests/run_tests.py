@@ -113,6 +113,12 @@ expect_err("agreement needs a typed signature too", "select save_application('" 
 APP.update({"signature": "Vol One", "start_date": "2025-03-01"})
 expect_ok("complete application with agreement accepted", "select save_application('" + json.dumps(APP) + "'::jsonb, true)", vol)
 check("…start date and signature saved", run(f"select start_date='2025-03-01' and agreement_signature='Vol One' from people where id='{vol}'")[1] == "t")
+DRAW = {"w": 380, "h": 170, "s": [[10, 20, 30, 40], [50, 60]]}
+expect_err("agreement: unreadable drawn signature refused", "select save_application('" + json.dumps({**APP, "signature_drawing": {"w": 1, "h": 1, "s": "x"}}) + "'::jsonb, true)", vol, contains="signature could not be read")
+expect_ok("agreement saved with a drawn signature", "select save_application('" + json.dumps({**APP, "signature_drawing": DRAW}) + "'::jsonb, true)", vol)
+check("…drawing kept with the person", json.loads(run(f"select agreement_drawing::text from people where id='{vol}'")[1]) == DRAW)
+expect_ok("saving again without a new drawing", "select save_application('" + json.dumps(APP) + "'::jsonb, true)", vol)
+check("…keeps the earlier drawing", run(f"select agreement_drawing is not null from people where id='{vol}'")[1] == "t")
 check("…interests and declarations saved", run(f"select interests = '{{Food sorting,Arts and crafts}}' and declarations_at is not null and area='Highfields' from people where id='{vol}'")[1] == "t")
 expect_ok("volunteer tries to sign themselves off (no effect)", "update people set signed_off_at=now(), one_to_one_at=current_date where id=auth.uid()", vol)
 check("…sign-off and one-to-one are protected", run(f"select signed_off_at is null and one_to_one_at is null from people where id='{vol}'")[1] == "t")
@@ -131,9 +137,14 @@ r = json.loads(expect_ok("wrong answers", f"select submit_induction({first['id']
 check("…not passed", r["passed"] is False)
 expect_err("booking blocked before induction", f"select book_shift({fb_role}, '{next_weekday(2)}')", vol, contains="induction")
 answers = {r_[0]: r_[1] for r_ in [l.split("|") for l in subprocess.run(PSQL + ["-c", "select id, (select string_agg(q->>'answer', ',') from jsonb_array_elements(questions) q) from induction_modules"], capture_output=True, text=True).stdout.split()]}
-for m in mods:
-    r = json.loads(run(f"select submit_induction({m['id']}, '{{{answers[str(m['id'])]}}}', 'Vol One')", vol)[1])
+expect_err("induction: unreadable drawn signature refused", f"select submit_induction({first['id']}, '{{{answers[str(first['id'])]}}}', 'Vol One', '{{\"s\":1}}'::jsonb)", vol, contains="signature could not be read")
+for i, m in enumerate(mods):
+    if i == 0:   # an old copy of the page: typed name only
+        r = json.loads(run(f"select submit_induction({m['id']}, '{{{answers[str(m['id'])]}}}', 'Vol One')", vol)[1])
+    else:
+        r = json.loads(run(f"select submit_induction({m['id']}, '{{{answers[str(m['id'])]}}}', 'Vol One', '" + json.dumps(DRAW) + "'::jsonb)", vol)[1])
     check(f"pass '{m['title'][:28]}'", r["passed"] is True)
+check("drawn signatures kept with the induction sections", run(f"select count(*) filter (where drawing is not null)||'/'||count(*) from induction_progress where person_id='{vol}'")[1] == "2/3")
 st = json.loads(run("select my_state()", vol)[1])
 check("induction complete → can_book", st["can_book"] is True and st["induction"]["passed"] == 3)
 

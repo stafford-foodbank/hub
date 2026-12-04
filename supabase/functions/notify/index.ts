@@ -37,6 +37,7 @@ async function send(to: string[], subject: string, html: string, attachments: { 
     body: JSON.stringify({ from: env('FROM_EMAIL'), to, subject, html, ...(attachments.length ? { attachments } : {}) }),
   });
   if (!r.ok) console.error('Email failed', r.status, await r.text());
+  else console.log('Email sent:', subject, '→', to.length, 'recipient(s)', attachments.length ? `with ${attachments.map(a => a.filename).join(', ')}` : '');
 }
 
 const box = (title: string, body: string, link: string, label: string) => `
@@ -398,13 +399,13 @@ export async function inductionPdf(p: any, sections: any[], roles: string[], log
    ['I have received information about health and safety in the building'],
    ['I have read and agree to the SCH Code of Conduct']].forEach(([t]) => { L.ensure(18); L.checkbox(L.M, L.y - 10, decl, t); L.y -= 17; });
   L.y -= 4;
-  sigLine(L, p.agreement_signature, p.declarations_at);
+  sigLine(L, p.agreement_signature, p.declarations_at, p.agreement_drawing);
 
   sections.forEach((s, i) => {
     L.section(String(i + 3), s.title || 'Induction section');
     if (s.body) L.para(s.body, { size: 9, gapAfter: 6 });
     if (s.questions > 0) { L.ensure(14); L.text(`Questions answered correctly: ${s.questions} of ${s.questions}`, L.M, L.y - 9, { size: 8.5, color: C.teal, font: L.f.bold }); L.y -= 16; }
-    sigLine(L, s.signature, s.passed_at);
+    sigLine(L, s.signature, s.passed_at, s.drawing);
   });
 
   L.ensure(150);
@@ -422,7 +423,23 @@ export async function inductionPdf(p: any, sections: any[], roles: string[], log
   return await L.pdf.save();
 }
 
-function sigLine(L: Layout, name: unknown, when: unknown) {
+function sigLine(L: Layout, name: unknown, when: unknown, drawing?: unknown) {
+  if (drawing && typeof drawing === 'object') {
+    L.ensure(86);
+    const bw = 230, bh = 62, top = L.y;
+    L.text('SIGNATURE', L.M, top - 7, { size: 6.8, font: L.f.bold, color: C.muted });
+    L.rect(L.M, top - 10 - bh, bw, bh, { border: C.line, fill: C.white });
+    L.signature(drawing, L.M, top - 10 - bh, bw, bh);
+    const rx = L.M + bw + 20;
+    L.text('NAME', rx, top - 7, { size: 6.8, font: L.f.bold, color: C.muted });
+    L.text(name ? String(name) : '—', rx, top - 24, { font: L.f.bold, size: 11 });
+    L.hline(rx, L.W - L.M, top - 29, C.line, 0.6);
+    L.text('DATE', rx, top - 44, { size: 6.8, font: L.f.bold, color: C.muted });
+    L.text(dateTime(when) || '—', rx, top - 60, { size: 10 });
+    L.hline(rx, L.W - L.M, top - 65, C.line, 0.6);
+    L.y = top - 10 - bh - 14;
+    return;
+  }
   L.ensure(40);
   const w = 260;
   L.text('SIGNED (TYPED FULL NAME)', L.M, L.y - 7, { size: 6.8, font: L.f.bold, color: C.muted });
@@ -552,8 +569,8 @@ export async function welcomePdf(p: any, roles: any[], sections: string[], condu
   L.section('4', 'Getting started – step by step');
   L.bullets([
     `Sign in at ${site}/volunteer/ with the email address you joined with.`,
-    'My details: complete your details and emergency contact, then sign the Volunteer Agreement (three ticks and your typed name).',
-    `Induction: read each section, answer the short questions and sign it.${sections.length ? ' Your sections: ' + sections.join(', ') + '.' : ''}`,
+    'My details: complete your details and emergency contact, then sign the Volunteer Agreement – three ticks, your name and your signature in the box.',
+    `Induction: read each section, answer the short questions and sign it with your finger.${sections.length ? ' Your sections: ' + sections.join(', ') + '.' : ''}`,
     'Rota: book your days. Days marked in red need help most. If you cannot come, cancel as early as possible so someone else can take your place.',
     "On the day: when you arrive, find today's door code on the board by the door, type it on the volunteer page and tap Check in (you need to be at the hub). Check out when you leave, so your hours are counted.",
     'Today: after you check in, your tasks for the day appear on your phone. Tick them off as you go.',
@@ -602,8 +619,20 @@ async function image(site: string, path: string) {
 const safeName = (s: unknown) => String(s ?? '').normalize('NFKD').replace(/[^A-Za-z0-9 ._-]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'form';
 
 async function handler(req: Request) {
-  if (req.headers.get('x-webhook-secret') !== env('WEBHOOK_SECRET')) return new Response('Forbidden', { status: 403 });
-  const { type, table, record, old_record } = await req.json();
+  if (req.headers.get('x-webhook-secret') !== env('WEBHOOK_SECRET')) {
+    console.error('notify: wrong or missing x-webhook-secret header');
+    return new Response('Forbidden', { status: 403 });
+  }
+  const event = await req.json();
+  // Answer the webhook straight away and do the work in the background, so a slow PDF never hits the webhook's time limit.
+  const job = work(event).catch(e => console.error('notify failed:', event?.table, event?.type, e?.stack || e));
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(job); else await job;
+  return new Response('ok');
+}
+
+async function work({ type, table, record, old_record }: any) {
+  console.log('notify:', table, type, record?.id ?? '');
   const { data: s } = await db().from('settings').select('admin_emails, site_url, foodbank_email').eq('id', 1).single();
   const site = (s?.site_url || '').replace(/\/$/, '');
   const admins: string[] = s?.admin_emails || [];
@@ -639,9 +668,10 @@ async function handler(req: Request) {
 
   // Induction finished → signed record to the admins
   if (table === 'people' && type === 'UPDATE' && !old_record?.induction_completed_at && record.induction_completed_at) {
-    const { data: prog } = await db().from('induction_progress').select('passed_at, signature, induction_modules(title, body, questions, sort)').eq('person_id', record.id);
+    const { data: prog, error: pe } = await db().from('induction_progress').select('*, induction_modules(title, body, questions, sort)').eq('person_id', record.id);
+    if (pe) console.error('notify: induction sections', pe.message);
     const sections = (prog || []).map((x: any) => ({ title: x.induction_modules?.title, body: x.induction_modules?.body, questions: Array.isArray(x.induction_modules?.questions) ? x.induction_modules.questions.length : 0,
-      sort: x.induction_modules?.sort ?? 0, signature: x.signature, passed_at: x.passed_at })).sort((a: any, b: any) => a.sort - b.sort);
+      sort: x.induction_modules?.sort ?? 0, signature: x.signature, drawing: x.drawing, passed_at: x.passed_at })).sort((a: any, b: any) => a.sort - b.sort);
     const { data: pr } = await db().from('person_roles').select('status, roles(name)').eq('person_id', record.id);
     const roles = (pr || []).filter((x: any) => x.status === 'approved').map((x: any) => x.roles?.name).filter(Boolean);
     const secure = uniq(admins.filter(onDomain)), others = admins.filter(e => !onDomain(e));
@@ -687,7 +717,6 @@ async function handler(req: Request) {
         [{ filename: `Certificate-${safeName(record.cert_no)}.pdf`, content: b64(pdf) }]);
     }
   }
-  return new Response('ok');
 }
 
 if ((globalThis as any).Deno?.serve) (globalThis as any).Deno.serve(handler);

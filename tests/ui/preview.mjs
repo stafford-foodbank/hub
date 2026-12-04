@@ -115,7 +115,10 @@ await shot(null, '/certificate/', 'certificate.png', { w: 1100, h: 860, full: fa
 await shot(null, '/certificate/', 'certificate-phone.png', { mock: false });
 await shot(null, '/admin/#people', 'admin-issue.png', { w: 1280, h: 1400, before: async p => { await p.click('[data-pid]'); await p.waitForTimeout(600); await p.click('#d_issue'); } });
 await shot(null, '/volunteer/', 'vol-induction-phone.png', { before: async p => { await p.click('[data-tab=induction]'); } });
-await shot(null, '/volunteer/', 'vol-details-phone.png', { before: async p => { await p.click('[data-tab=details]'); } });
+const drawSig = async (p, sel) => { const c = p.locator(sel); await c.scrollIntoViewIfNeeded(); const b = await c.boundingBox();
+  await p.mouse.move(b.x + 30, b.y + 100); await p.mouse.down(); for (let i = 0; i <= 30; i++) await p.mouse.move(b.x + 30 + i * 9, b.y + 95 - Math.sin(i / 2.5) * 30); await p.mouse.up(); };
+await shot(null, '/volunteer/', 'vol-module-phone.png', { before: async p => { await p.click('[data-tab=induction]'); await p.waitForTimeout(400); await p.click('[data-mod]'); await p.waitForTimeout(400); await drawSig(p, '#modSig'); } });
+await shot(null, '/volunteer/', 'vol-details-phone.png', { before: async p => { await p.click('[data-tab=details]'); await p.waitForTimeout(400); await drawSig(p, '#agSig'); } });
 await shot(null, '/admin/', 'admin-overview.png', { w: 1280, h: 900 });
 await shot(null, '/admin/#approvals', 'admin-approvals.png', { w: 1280, h: 900 });
 await shot(null, '/admin/#foodbank', 'admin-foodbank.png', { w: 1280, h: 900 });
