@@ -221,6 +221,16 @@ expect_ok("volunteer cannot read foodbank requests (no error, 0 rows)", "select 
 check("…sees 0 rows", run("select count(*) from foodbank_requests", vol)[1] == "0")
 check("admin sees requests", int(run("select count(*) from foodbank_requests", eileen)[1]) >= 4)
 expect_ok("admin fills office-use fields", "update foodbank_requests set weights_out_kg=12.5, status='done' where id=(select min(id) from foodbank_requests)", eileen)
+sig = {"w": 380, "h": 170, "s": [[10, 20, 30, 40, 50, 60], [70, 80]]}
+r = submit({**base, "full_name": "Signed Person", "phone": "07700 222333", "signature": sig}, "form with a drawn signature")
+row = run(f"select signature::text from foodbank_requests where ref='{r['ref']}'")[1]
+check("…signature kept with the request", json.loads(row) == sig, row)
+submit({**base, "full_name": "Bad Sig", "phone": "07700 222444", "signature": {"w": 380, "h": 170, "s": "scribble"}}, "unreadable signature refused", err="signature could not be read")
+submit({**base, "full_name": "Big Sig", "phone": "07700 222555", "signature": {"w": 380, "h": 170, "s": [[1, 2]] * 301}}, "too many strokes refused", err="signature could not be read")
+r = submit({**base, "full_name": "Old Page", "phone": "07700 222666"}, "old page without a signature still works")
+check("…saved with no signature", run(f"select signature is null from foodbank_requests where ref='{r['ref']}'")[1] == "t")
+check("signed forms go to the foodbank inbox by default", run("select foodbank_email from settings where id=1")[1] == "staffordfoodbank@staffordshirecommunityhub.org")
+expect_err("foodbank inbox must look like an email", "update settings set foodbank_email='not an email' where id=1", contains="settings_foodbank_email_check")
 
 print("\n8. Daily tasks")
 expect_ok("admin creates a task for everyone", "insert into tasks (title, due_date) values ('Sort the bread delivery', london_today())", eileen)

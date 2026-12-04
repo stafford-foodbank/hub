@@ -138,6 +138,12 @@
       </div>
       <div class="field" data-f="agreed_rules" style="margin-top:12px"><label class="opt"><input type="checkbox" name="agreed_rules" value="yes"><span>I have read and agree to the rules above</span></label><div class="err">Please tick to agree.</div></div>
       <div class="field" data-f="data_consent" style="margin-top:8px"><label class="opt"><input type="checkbox" name="data_consent" value="yes"><span>I agree that Staffordshire Community Hub may keep this information, including allergy details, to provide food support</span></label><div class="err">We need consent to process the request.</div></div>
+      <div class="field" data-f="signature" style="margin-top:14px">
+        <span class="lab">Signature<span class="hint" id="sigHint">Sign in the box with your finger or mouse.</span></span>
+        <div class="sigpad"><canvas id="sig" aria-label="Signature box"></canvas><span class="sigx" aria-hidden="true">✕</span></div>
+        <div class="between" style="margin-top:6px"><span class="muted small">Date: <b id="sigDate"></b></span><button type="button" class="btn ghost small" id="sigClear">Clear signature</button></div>
+        <div class="err">Please sign in the box.</div>
+      </div>
       <div class="hp" aria-hidden="true"><label>Leave empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
     </section>
 

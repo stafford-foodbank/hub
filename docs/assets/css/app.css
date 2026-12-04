@@ -161,3 +161,9 @@ td.num, th.num { text-align: right; }
 /* small-screen fixes */
 .grid2, .grid3 { align-items: start; }
 @media (max-width: 560px) { .who { display: none; } .brand small { display: none; } }
+
+/* signature pad (foodbank form) */
+.sigpad { position: relative; height: 170px; border: 1.5px dashed var(--muted); border-radius: 10px; background: #fff; touch-action: none; }
+.sigpad canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; cursor: crosshair; }
+.sigpad .sigx { position: absolute; left: 14px; right: 14px; bottom: 30px; border-bottom: 1.5px solid #c7cec8; color: #9aa39c; font-size: 14px; pointer-events: none; }
+.field.bad .sigpad { border-color: var(--red); }

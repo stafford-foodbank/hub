@@ -357,8 +357,19 @@ async function viewFoodbank() {
     $$('[data-fid]').forEach(tr => tr.addEventListener('click', () => requestDrawer(Number(tr.dataset.fid), load)));
   };
   $('#ff').addEventListener('change', load); $('#fq').addEventListener('input', draw);
-  $('#fcsv').addEventListener('click', async () => downloadCsv('foodbank-requests.csv', must(await sb.from('foodbank_requests').select('*').order('created_at', { ascending: false }))));
+  $('#fcsv').addEventListener('click', async () => downloadCsv('foodbank-requests.csv', must(await sb.from('foodbank_requests').select('*').order('created_at', { ascending: false })).map(({ signature, ...r }) => ({ ...r, signed: signature ? 'yes' : 'no' }))));
   await load();
+}
+
+// Signature from the foodbank form, drawn from numbers only
+function sigSvg(g) {
+  const w = Math.max(1, Number(g?.w) || 1), h = Math.max(1, Number(g?.h) || 1);
+  const d = (Array.isArray(g?.s) ? g.s : []).map(st => {
+    const n = (Array.isArray(st) ? st : []).map(Number).filter(Number.isFinite);
+    let out = ''; for (let i = 0; i + 1 < n.length; i += 2) out += (i ? ' L' : 'M') + n[i] + ' ' + n[i + 1];
+    return n.length === 2 ? out + ' l0.1 0' : out;
+  }).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:420px;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff" role="img" aria-label="Signature"><path d="${esc(d)}" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
 async function requestDrawer(id, reload) {
@@ -373,6 +384,8 @@ async function requestDrawer(id, reload) {
       ['Status', esc(r.employment)], ['Crisis', paras(r.crisis)]])}</div>
     <div class="card"><h3>Household (${r.household})</h3>${kv([['Under 5', r.under5], ['Age 5–9', r.under10], ['Age 10–17', r.under18], ['Adults', r.adults], ['Refugee / asylum', r.refugee ? 'Yes (' + r.refugee_count + ')' : 'No']])}</div>
     <div class="card"><h3>Needs</h3>${kv([['Hygiene products', r.hygiene ? 'Yes' + (r.hygiene_details ? ' – ' + esc(r.hygiene_details) : '') : 'No'], ['Pets', r.pets ? 'Yes' + (r.pet_details ? ' – ' + esc(r.pet_details) : '') : 'No'], ['Further info', r.further_info ? paras(r.further_info) : '']])}</div>
+    <div class="card"><h3>Signature</h3>${r.signature ? sigSvg(r.signature) : '<p class="muted">Sent before signatures were added – agreed by ticking the boxes.</p>'}
+      <div class="muted small">${r.submitted_by === 'referrer' ? 'Signed by the referrer' : 'Signed by the client'} · ${esc(fmtDateTime(r.created_at))}. A signed PDF copy is emailed to the foodbank inbox.</div></div>
     <div class="card"><h3>Office use only</h3>
       <div class="grid2"><div><label for="o_status">Status</label><select id="o_status">${['new', 'in_progress', 'done', 'cancelled'].map(s => `<option value="${s}" ${r.status === s ? 'selected' : ''}>${s.replace('_', ' ')}</option>`).join('')}</select></div>
         <div><label for="o_ref">Referral organisation</label><input type="text" id="o_ref" value="${esc(r.referral_org_office || r.referrer_org || '')}"></div></div>
@@ -535,6 +548,8 @@ async function viewSettings() {
       <div class="grid3"><div><label for="s_max">Foodbank: max parcels</label><input type="number" id="s_max" value="${s.foodbank_max_visits}"></div>
         <div><label for="s_win">… within (months)</label><input type="number" id="s_win" value="${s.foodbank_window_months}"></div>
         <div><label for="s_mail">Admin emails (comma separated)</label><input type="text" id="s_mail" value="${esc(s.admin_emails.join(', '))}"></div></div>
+      <div class="grid2"><div><label for="s_fbmail">Foodbank inbox (signed forms go here)</label><input type="email" id="s_fbmail" value="${esc(s.foodbank_email || '')}" placeholder="staffordfoodbank@staffordshirecommunityhub.org">
+        <div class="muted small">Signed forms, induction records and their personal details are only sent to addresses on the hub's own domain.</div></div></div>
       <button class="btn primary" id="s_save" style="margin-top:14px">Save settings</button></div>
 
     <div class="card"><div class="between"><h2 style="margin:0">Roles and rota</h2><button class="btn ghost small" id="r_add">Add a role</button></div>
@@ -560,7 +575,7 @@ async function viewSettings() {
       must(await sb.from('settings').update({ hub_lat: Number($('#s_lat').value), hub_lng: Number($('#s_lng').value), checkin_radius_m: Number($('#s_rad').value),
         door_code_mode: $('#s_mode').value, door_code_manual: $('#s_code').value.trim() || null, site_url: $('#s_url').value.trim(),
         foodbank_max_visits: Number($('#s_max').value), foodbank_window_months: Number($('#s_win').value),
-        admin_emails: $('#s_mail').value.split(',').map(x => x.trim()).filter(Boolean), updated_at: new Date().toISOString() }).eq('id', 1));
+        admin_emails: $('#s_mail').value.split(',').map(x => x.trim()).filter(Boolean), foodbank_email: $('#s_fbmail').value.trim() || null, updated_at: new Date().toISOString() }).eq('id', 1));
       toast('Settings saved.');
     } catch (err) { toast(err.message, true); }
   }));

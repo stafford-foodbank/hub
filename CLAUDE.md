@@ -11,7 +11,7 @@ The owner (Hassan) is learning; explain changes simply, in Arabic if he writes i
 - Every table has Row Level Security. Volunteers write only through `security definer` functions that check `auth.uid()`.
   Admin checks use `public.is_admin()`. Sensitive `people` columns are protected by the `people_guard` trigger.
 - Never put the `service_role` key, passwords or personal data in the repository.
-- Foodbank client data is sensitive (health, refugee status): keep it out of emails and logs; admins only.
+- Foodbank client data is sensitive (health, refugee status): keep it out of logs; admins only. The only emails that carry it are the signed PDF copies from `notify` (foodbank form, induction record), and those go only to addresses on the hub's own domain (`HUB_DOMAIN`); everyone else gets a short alert without details.
 - UK English in the interface. Dates in Europe/London.
 
 ## Before finishing a change

@@ -72,10 +72,13 @@
    - `RESEND_API_KEY` = المفتاح من Resend
    - `FROM_EMAIL` = `Staffordshire Community Hub <info@staffordshirecommunityhub.org>` (عنوان حقيقي، فإذا ردّ أحد على الإيميل تصل رسالته إلى الفريق)
    - `WEBHOOK_SECRET` = نص عشوائي طويل
-5. **Database → Webhooks → Create a new hook** (ثلاث مرات أو مرتين):
-   - جدول `people` – أحداث **Insert** و **Update**
-   - جدول `foodbank_requests` – حدث **Insert**
+5. **Database → Webhooks → Create a new hook** (ثلاث مرات):
+   - جدول `people` – أحداث **Insert** و **Update** (تنبيه متطوع جديد، وإيميل الموافقة ومعه **ملف الترحيب PDF** للمتطوع، و**سجل الـInduction الموقّع PDF** للأدمن عندما ينهيه المتطوع)
+   - جدول `foodbank_requests` – حدث **Insert** (**نسخة موقّعة PDF** من استمارة بنك الطعام، بشكل الورقة، إلى إيميل بنك الطعام)
+   - جدول `volunteer_certificates` – حدث **Insert** (**الشهادة PDF** تُرسل للمتطوع مع رابط التحقق)
    - Type: **Supabase Edge Functions** ← `notify` ← أضف Header: `x-webhook-secret` = نفس النص العشوائي.
+   - إيميل بنك الطعام يُضبط من لوحة الأدمن: **Settings → Foodbank inbox** (افتراضياً staffordfoodbank@staffordshirecommunityhub.org).
+   - للحماية: الاستمارات وسجلات الـInduction فيها بيانات شخصية وصحية، فلا تُرسل كـPDF إلا لعناوين على دومين الهب (`@staffordshirecommunityhub.org`). أي عنوان آخر (مثل Gmail) يصله تنبيه قصير فقط.
 6. **إيميل الصباح للمسؤولين:** انشر دالة ثانية بنفس الطريقة اسمها `daily-digest` من `supabase/functions/daily-digest/index.ts`.
    ثم **Integrations → Cron → Create job**: الاسم `morning-email`، الجدول `0 7 * * *` (كل يوم 7 صباحاً)، النوع **Supabase Edge Function** ← `daily-digest`، Method **POST**، وأضف Header: `x-webhook-secret` = نفس النص العشوائي.
 7. (مُستحسن) **Authentication → SMTP Settings**: فعّل Custom SMTP بنفس حساب Resend، حتى تصل إيميلات التأكيد بدون تأخير.
