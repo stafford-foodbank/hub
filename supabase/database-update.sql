@@ -534,7 +534,7 @@ end $$;
 -- =====================================================================
 -- 013 – Reminder emails for volunteers (sent by the "daily-digest" function at 07:00)
 --   • Shift reminder: on the morning of each booked shift.
---   • Monthly rota email: on the 1st of each month, "please book next month",
+--   • Monthly rota email: once a month (day set in 014), "please book next month",
 --     with the days in their roles that still need people.
 --   • Settings: shift_reminders and monthly_rota_email (both on) – Admin → Settings.
 --   • shift_reminders_today(): who is booked today, one row per person with
@@ -603,6 +603,22 @@ $$;
 revoke execute on function public.shift_reminders_today() from public, anon, authenticated;
 revoke execute on function public.monthly_rota_invites(date) from public, anon, authenticated;
 
+-- ######################## 014_monthly_rota_day ########################
+-- =====================================================================
+-- 014 – Send the monthly "please book next month" email BEFORE the month starts.
+--   • Setting: monthly_rota_day (1–28, default 25) – the day of the month on which
+--     the "daily-digest" function emails volunteers about the coming month.
+--     Admin → Settings. Example: 25 → on 25 December they are asked to book January.
+-- Run once in Supabase → SQL Editor, after 013. Safe to run twice.
+-- =====================================================================
+
+alter table public.settings
+  add column if not exists monthly_rota_day int not null default 25;
+
+do $$ begin
+  alter table public.settings add constraint settings_monthly_rota_day_check check (monthly_rota_day between 1 and 28);
+exception when duplicate_object then null; end $$;
+
 -- ######################## Result ########################
 select item as "Check", result as "Result" from (values
   (1, 'Tables from the first setup (001–007)',
@@ -628,9 +644,12 @@ select item as "Check", result as "Result" from (values
   (11, 'Nightly clean-up (012)',
       case when exists (select 1 from pg_extension where extname = 'pg_cron') then 'OK – runs every night'
            else 'Turn on Cron (Integrations → Cron), then run this file again' end),
-  (12, 'Volunteer reminder emails: shift day and 1st of the month (013)',
+  (12, 'Volunteer reminder emails: shift day and monthly rota email (013)',
       case when exists (select 1 from pg_proc where proname = 'shift_reminders_today')
             and exists (select 1 from pg_proc where proname = 'monthly_rota_invites') then 'OK' else 'MISSING' end),
+  (13, 'Monthly rota email goes out before the month starts (014)',
+      case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'settings' and column_name = 'monthly_rota_day')
+           then 'OK – on day ' || (select monthly_rota_day from public.settings where id = 1) || ' of each month' else 'MISSING' end),
   (7, 'Admin emails now',  (select array_to_string(admin_emails, ', ') from public.settings where id = 1)),
   (8, 'Foodbank inbox now', (select coalesce(foodbank_email, '(not set)') from public.settings where id = 1)),
   (9, 'Welcome section now', (select case when (welcome->>'enabled')::boolean is false then 'hidden' else 'shown' end from public.settings where id = 1))

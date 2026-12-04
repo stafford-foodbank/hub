@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 013 – Reminder emails for volunteers (sent by the "daily-digest" function at 07:00)
 --   • Shift reminder: on the morning of each booked shift.
---   • Monthly rota email: on the 1st of each month, "please book next month",
+--   • Monthly rota email: once a month (day set in 014), "please book next month",
 --     with the days in their roles that still need people.
 --   • Settings: shift_reminders and monthly_rota_email (both on) – Admin → Settings.
 --   • shift_reminders_today(): who is booked today, one row per person with

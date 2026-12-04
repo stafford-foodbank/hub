@@ -35,7 +35,7 @@ docs/                    → the website (GitHub Pages serves this folder)
   assets/js/config.js    → Supabase URL + anon key (edit this)
   assets/js/lib.js       → shared helpers (escaping, rpc, toasts, CSV, location)
   assets/js/*.js         → one script per page
-supabase/migrations/     → database: run 001 → 013 in order in the Supabase SQL editor (live database: supabase/database-update.sql)
+supabase/migrations/     → database: run 001 → 014 in order in the Supabase SQL editor (live database: supabase/database-update.sql)
 supabase/functions/      → Edge Functions: notify (emails on events + PDFs: signed foodbank form, welcome pack, signed induction record, certificate), daily-digest (07:00 email), suggest-tasks (optional AI)
 tests/                   → database security tests + page previews
 ```

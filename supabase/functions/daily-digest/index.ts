@@ -3,8 +3,9 @@
 //     (approvals, foodbank requests, short shifts, probation, certificates, news…).
 //  2. Volunteers booked today (migration 013, can be turned off in Admin → Settings):
 //     a short reminder of their shift and how to cancel. Never the door code.
-//  3. On the 1st of each month (migration 013, can be turned off): every volunteer who can book
-//     gets "please book your shifts for next month", with the days in their roles that need people.
+//  3. Once a month, BEFORE the month starts (day set in Admin → Settings, default the 25th; migrations 013–014):
+//     every volunteer who can book gets "please book your days for next month", with the days in their roles
+//     that still need people. Can be turned off in Settings.
 //
 // Schedule it with Supabase Cron (Integrations → Cron → Create job → "Supabase Edge Function"),
 // every day at 07:00 (cron: 0 7 * * *), method POST, header x-webhook-secret = WEBHOOK_SECRET.
@@ -19,12 +20,14 @@ Deno.serve(async req => {
   if (req.headers.get('x-webhook-secret') !== Deno.env.get('WEBHOOK_SECRET')) return new Response('Forbidden', { status: 403 });
   const { data: d, error } = await admin.rpc('admin_digest');
   if (error) return new Response(error.message, { status: 500 });
-  const { data: s } = await admin.from('settings').select('admin_emails, site_url').eq('id', 1).single();
+  const { data: s } = await admin.from('settings').select('*').eq('id', 1).single();
   const site = (s?.site_url || '').replace(/\/$/, '');
   const to: string[] = s?.admin_emails || [];
   const managers = to.length ? await sendDigest(d, to, site) : 'no admin emails set';
   const volunteers = await sendReminders(site);
-  const monthly = String(d.date).endsWith('-01') || new URL(req.url).searchParams.get('monthly') === 'test' ? await sendMonthly(site) : 'not the 1st';
+  const rotaDay = Number(s?.monthly_rota_day) || 25;
+  const monthly = Number(String(d.date).slice(8, 10)) === rotaDay || new URL(req.url).searchParams.get('monthly') === 'test'
+    ? await sendMonthly(site) : `not today (sent on day ${rotaDay} of the month)`;
   console.log('daily-digest:', 'managers', managers, '· volunteers', volunteers, '· monthly', monthly);
   return new Response(`managers: ${managers}; volunteers: ${volunteers}; monthly: ${monthly}`);
 });

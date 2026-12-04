@@ -401,5 +401,11 @@ run("update settings set shift_reminders = false, monthly_rota_email = false")
 check("both emails can be turned off in settings", run("select shift_reminders_today()::text || monthly_rota_invites()::text")[1].strip() == "[][]")
 run("update settings set shift_reminders = true, monthly_rota_email = true")
 
+print("\n15. Monthly rota email day (014)")
+check("default day is the 25th", run("select monthly_rota_day from settings where id=1")[1].strip() == "25")
+expect_err("day must be 1–28", "update settings set monthly_rota_day = 31 where id=1", contains="check")
+on25 = [x for x in json.loads(run("select monthly_rota_invites('2026-12-25')")[1]) if x["email"] == "rem@hub.test"]
+check("sent on 25 December, it asks for January", on25 and on25[0]["month"] == "January 2027", on25)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
