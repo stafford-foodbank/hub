@@ -3,8 +3,103 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Staffordshire Community Hub</title>
+<title>Staffordshire Community Hub – Stafford Foodbank, Social Supermarket and Surplus Food</title>
 <meta name="description" content="Staffordshire Community Hub CIC, Stafford: Stafford Foodbank, the Community Social Supermarket and our Surplus Food Project. Get help, volunteer or donate.">
+<link rel="canonical" href="https://staffordshirecommunityhub.org/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Staffordshire Community Hub">
+<meta property="og:title" content="Staffordshire Community Hub – food, support and community in Stafford">
+<meta property="og:description" content="Stafford Foodbank, the Community Social Supermarket and the Surplus Food Project. Get help, volunteer or donate.">
+<meta property="og:url" content="https://staffordshirecommunityhub.org/">
+<meta property="og:image" content="https://staffordshirecommunityhub.org/images/hub-logo.png">
+<!-- Facts for search engines. If the opening hours change, change them here too (and in HOURS below). -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "Organization",
+ "name": "Staffordshire Community Hub CIC",
+ "alternateName": "Staffordshire Community Hub",
+ "url": "https://staffordshirecommunityhub.org/",
+ "logo": "https://staffordshirecommunityhub.org/images/hub-logo.png",
+ "email": "info@staffordshirecommunityhub.org",
+ "foundingDate": "2018",
+ "description": "Community Interest Company in Stafford running Stafford Foodbank, the Community Social Supermarket and the Surplus Food Project.",
+ "address": {
+  "@type": "PostalAddress",
+  "streetAddress": "18 Gaolgate Street",
+  "addressLocality": "Stafford",
+  "postalCode": "ST16 2BQ",
+  "addressCountry": "GB"
+ },
+ "sameAs": [
+  "https://www.facebook.com/StaffordshireCommunityHub",
+  "https://www.facebook.com/StaffordFoodbank",
+  "https://www.facebook.com/surplusfoodproject"
+ ],
+ "location": [
+  {
+   "@type": "Place",
+   "name": "Community Social Supermarket",
+   "address": {
+    "@type": "PostalAddress",
+    "streetAddress": "18 Gaolgate Street",
+    "addressLocality": "Stafford",
+    "postalCode": "ST16 2BQ",
+    "addressCountry": "GB"
+   },
+   "openingHoursSpecification": [
+    {
+     "@type": "OpeningHoursSpecification",
+     "dayOfWeek": [
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday"
+     ],
+     "opens": "10:00",
+     "closes": "16:00"
+    }
+   ]
+  },
+  {
+   "@type": "Place",
+   "name": "Stafford Foodbank",
+   "address": {
+    "@type": "PostalAddress",
+    "streetAddress": "Bellasis Street, off Marston Road",
+    "addressLocality": "Stafford",
+    "postalCode": "ST16 3DD",
+    "addressCountry": "GB"
+   },
+   "openingHoursSpecification": [
+    {
+     "@type": "OpeningHoursSpecification",
+     "dayOfWeek": "Monday",
+     "opens": "11:00",
+     "closes": "14:00"
+    },
+    {
+     "@type": "OpeningHoursSpecification",
+     "dayOfWeek": [
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday"
+     ],
+     "opens": "09:30",
+     "closes": "16:00"
+    },
+    {
+     "@type": "OpeningHoursSpecification",
+     "dayOfWeek": "Saturday",
+     "opens": "11:00",
+     "closes": "14:00"
+    }
+   ]
+  }
+ ]
+}
+</script>
 <link rel="icon" href="images/hub-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700;9..40,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -299,6 +394,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
 <script>
 {
 /* ================= EDIT HERE: opening hours (24-hour times) ================= */
+/* If you change these hours, change them in the ld+json block in <head> too, so Google shows the right times. */
 const HOURS = {
   shop:     {Tue:['10:00','16:00'], Wed:['10:00','16:00'], Thu:['10:00','16:00'], Fri:['10:00','16:00']},
   foodbank: {Mon:['11:00','14:00'], Tue:['09:30','16:00'], Wed:['09:30','16:00'], Thu:['09:30','16:00'], Fri:['09:30','16:00'], Sat:['11:00','14:00']},

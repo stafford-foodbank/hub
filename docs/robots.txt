@@ -1,0 +1,6 @@
+# Search engines may read every page. The admin and certificate pages ask not to be
+# listed in results (they carry <meta name="robots" content="noindex">).
+User-agent: *
+Allow: /
+
+Sitemap: https://staffordshirecommunityhub.org/sitemap.xml
