@@ -385,6 +385,45 @@ async function viewFoodbank() {
   await load();
 }
 
+/* ---------------- Impact numbers (Settings) ---------------- */
+const IMPACT = [['people_fed', 'People fed'], ['parcels', 'Food parcels'], ['volunteer_hours', 'Volunteer hours'], ['kg_saved', 'Kg saved'], ['donations', 'Donations collected']];
+async function loadImpact(s) {
+  const box = $('#impactBody'); if (!box) return;
+  let manual, live;
+  try { [manual, live] = await Promise.all([sb.from('impact_years').select('*').eq('kind', 'manual').order('year', { ascending: false }).then(must), rpc('admin_impact_live')]); }
+  catch (err) { box.textContent = /impact/.test(err.message) ? 'Run supabase/database-update.sql in Supabase to turn this on.' : err.message; return; }
+  const thisYear = new Date().getFullYear();
+  const years = [...new Set([...manual.map(r => r.year), ...live.map(r => r.year)])].sort((a, b) => b - a);
+  const byYear = (list, y) => list.find(r => r.year === y) || {};
+  box.className = '';
+  box.innerHTML = `<label class="opt" style="margin-bottom:12px"><input type="checkbox" id="imp_on" ${s.impact_public !== false ? 'checked' : ''}><span>Show our impact numbers on the home page</span></label>
+    <div class="tablewrap"><table class="stack"><thead><tr><th>Year</th>${IMPACT.map(([, l]) => `<th>${l}<div class="muted small" style="font-weight:400">before the system</div></th>`).join('')}<th></th></tr></thead><tbody>
+    ${years.map(y => { const m = byYear(manual, y), l = byYear(live, y);
+      return `<tr data-iyear="${y}"><td data-l="Year"><b>${y}</b></td>${IMPACT.map(([k, lab]) => `<td data-l="${lab}"><input type="number" min="0" step="1" data-ik="${k}" value="${m[k] != null ? Number(m[k]) : ''}" placeholder="0" style="max-width:120px">
+        ${Number(l[k]) ? `<div class="muted small">+ ${Number(l[k]).toLocaleString('en-GB')} from the system</div>` : ''}</td>`).join('')}
+        <td><button class="btn ghost small" data-isave>Save</button></td></tr>`; }).join('') || `<tr><td colspan="${IMPACT.length + 2}" class="muted">No figures yet – add a year below.</td></tr>`}
+    </tbody></table></div>
+    <div class="row" style="margin-top:10px"><input type="number" id="imp_year" min="2000" max="${thisYear}" placeholder="Year, e.g. 2019" style="max-width:180px"><button class="btn ghost small" id="imp_add">Add a year</button></div>`;
+  $('#imp_on').addEventListener('change', async e => {
+    try { must(await sb.from('settings').update({ impact_public: e.target.checked }).eq('id', 1)); toast(e.target.checked ? 'Impact numbers are shown on the website.' : 'Impact numbers are hidden.'); }
+    catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
+  });
+  $('#imp_add').addEventListener('click', e => {
+    const y = Number($('#imp_year').value);
+    if (!(y >= 2000 && y <= thisYear)) return toast(`Please enter a year between 2000 and ${thisYear}.`, true);
+    busy(e.currentTarget, async () => {
+      try { must(await sb.from('impact_years').upsert({ year: y, kind: 'manual' }, { onConflict: 'year,kind', ignoreDuplicates: true })); await loadImpact({ ...s, impact_public: $('#imp_on').checked }); }
+      catch (err) { toast(err.message, true); }
+    });
+  });
+  $$('[data-isave]', box).forEach(b => b.addEventListener('click', () => busy(b, async () => {
+    const tr = b.closest('tr'), row = { year: Number(tr.dataset.iyear), kind: 'manual', updated_at: new Date().toISOString() };
+    for (const [k] of IMPACT) row[k] = Math.max(0, Math.round(Number($(`[data-ik=${k}]`, tr).value) || 0));
+    try { must(await sb.from('impact_years').upsert(row, { onConflict: 'year,kind' })); toast(`${row.year} saved – the website now includes these figures.`); }
+    catch (err) { toast(err.message, true); }
+  })));
+}
+
 /* ---------------- Surplus offers (food and items, collected by volunteer drivers) ---------------- */
 const OFFER_CAT = { tins: 'Tins & dry', fresh: 'Fruit & veg', bakery: 'Bakery', chilled: 'Chilled', frozen: 'Frozen', clothes: 'Clothes', bedding: 'Bedding',
   toiletries: 'Toiletries', household: 'Household', furniture: 'Furniture', baby: 'Baby', other: 'Other' };
@@ -737,6 +776,10 @@ async function viewSettings() {
       <div class="row" style="margin-top:12px"><button class="btn primary small" id="r_save">Save periods</button><button class="btn ghost small" id="r_run">Run clean-up now</button></div>
       <h3 style="margin-top:16px">People not seen for a long time</h3><div id="r_list" class="muted small">Loading…</div></div>
 
+    <div class="card" id="impactCard"><h2>Impact numbers on the website</h2>
+      <p class="muted small">The home page shows live totals: people fed, food parcels, kg of surplus saved, volunteer hours and donations. Everything recorded in this system is counted automatically. Add your figures from <b>before</b> the system here, once, for each year – they are added on top. When old records are deleted for data protection, their totals are kept, so the numbers never go down.</p>
+      <div id="impactBody" class="muted small">Loading…</div></div>
+
     <div class="card"><div class="between"><h2 style="margin:0">Roles and rota</h2><button class="btn ghost small" id="r_add">Add a role</button></div>
       <p class="muted small">Tick the days each role runs, the hours and how many people you need. "Bookable" off = no rota for this role (e.g. Manager).</p>
       <div class="tablewrap"><table><thead><tr><th>Role</th><th>Days</th><th>Hours</th><th>Min</th><th>Max</th><th>Bookable</th><th>Active</th><th></th></tr></thead><tbody>
@@ -783,6 +826,7 @@ async function viewSettings() {
       : 'Nobody – all records are in use.';
     $$('[data-rperson]').forEach(b => b.addEventListener('click', () => personDrawer(b.dataset.rperson)));
   }).catch(err => { $('#r_list').textContent = /admin_retention_review/.test(err.message) ? 'Run supabase/migrations/012_data_retention.sql in Supabase to turn this on.' : err.message; });
+  loadImpact(s);
   $$('[data-rsave]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
     const tr = b.closest('tr'), v = k => $(`[data-k=${k}]`, tr);
     try {

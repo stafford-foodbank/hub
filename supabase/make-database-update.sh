@@ -69,6 +69,9 @@ select item as "Check", result as "Result" from (values
       case when to_regclass('public.surplus_offers') is not null and exists (select 1 from pg_proc where proname = 'admin_review_offer')
             and exists (select 1 from storage.buckets where id = 'offers') and exists (select 1 from public.roles where name = 'Collections driver')
            then 'OK – now add the surplus_offers webhook (see SETUP-AR)' else 'MISSING' end),
+  (15, 'Impact numbers on the home page (016)',
+      case when to_regclass('public.impact_years') is not null and exists (select 1 from pg_proc where proname = 'public_impact')
+           then 'OK – add figures from before the system in Admin → Settings' else 'MISSING' end),
   (7, 'Admin emails now',  (select array_to_string(admin_emails, ', ') from public.settings where id = 1)),
   (8, 'Foodbank inbox now', (select coalesce(foodbank_email, '(not set)') from public.settings where id = 1)),
   (9, 'Welcome section now', (select case when (welcome->>'enabled')::boolean is false then 'hidden' else 'shown' end from public.settings where id = 1))

@@ -30,6 +30,9 @@ const MOCK = { session:{user:{id:'u1',email:'hassan@example.org'}}, tables:{}, r
       description:'About 20 loaves and a tray of cakes from today',categories:['bakery'],quantity:'3 crates',use_by:null,photos:['a','b'],notes:'Use the back door on Mill Street',date:days(0),from:'16:00',to:'18:00'}],
     open:[{id:8,ref:'GIVE-261204-8',donor:'A local resident',area:'ST17',description:'Two bags of winter coats (adult) and 3 blankets',categories:['clothes','bedding'],quantity:'2 bags',use_by:null,photos:['c'],date:days(1),from:'10:00',to:'12:00'},
       {id:9,ref:'GIVE-261204-9',donor:'Green Grocer',area:'ST16',description:'Crate of apples and carrots',categories:['fresh'],quantity:'1 crate',use_by:null,photos:[],date:days(1),from:'14:00',to:'15:30'}]},
+  public_impact:{enabled:true,year:2026,since:2019,volunteers:34,this_year:{people_fed:1840,parcels:612,volunteer_hours:4210,kg_saved:2350,donations:48},
+    all_time:{people_fed:14200,parcels:4890,volunteer_hours:31800,kg_saved:9100,donations:48}},
+  admin_impact_live:[{year:2026,people_fed:310,parcels:104,volunteer_hours:286,kg_saved:150,donations:12}],
   is_admin:true, admin_retention_review:[{id:'u9',name:'Daniel Old',status:'inactive',last_seen:'2024-05-10'}],
   my_state:{signed_in:true,registered:true,person:{...person,induction_completed_at:'2026-12-02'},roles:[{id:1,name:'Foodbank team',status:'approved'},{id:8,name:'Collections driver',status:'approved'},{id:4,name:'Barber',status:'requested'}],induction:{required:3,passed:3},can_book:true,today:{date:iso(today),attendance:{check_in:new Date(today.getTime()-3600e3).toISOString(),check_out:null}},month_hours:12.5},
   my_today:{date:iso(today),roles:['Foodbank team'],team_today:['Amira','Tom','Priya'],
@@ -56,6 +59,7 @@ MOCK.tables = {
     {id:'u2',full_name:'Sarah Jones',email:'sarah@example.org',phone:'07700 900456',status:'pending',is_admin:false,person_type:'volunteer',created_at:'2026-12-02T09:12:00Z',person_roles:[{role_id:1,status:'requested',roles:{name:'Foodbank team'}},{role_id:5,status:'requested',roles:{name:'IT'}}]},
     {id:'u3',full_name:'Daniel Okafor',email:'dan@example.org',phone:'07700 900789',status:'pending',is_admin:false,person_type:'volunteer',created_at:'2026-12-02T11:40:00Z',person_roles:[{role_id:4,status:'requested',roles:{name:'Barber'}}]}],
   person_roles:[{person_id:'u4',role_id:3,status:'requested',people:{full_name:'Grace Hill',status:'approved'},roles:{name:'Workshop'}}],
+  impact_years:[{year:2026,kind:'manual',people_fed:1530,parcels:508,volunteer_hours:3924,kg_saved:2200,donations:36},{year:2019,kind:'manual',people_fed:1200,parcels:400,volunteer_hours:3000,kg_saved:0,donations:0}],
   surplus_offers:[
     {id:9,ref:'GIVE-261204-9',created_at:'2026-12-04T15:10:00Z',donor_type:'individual',business_name:null,contact_name:'Helen Carter',phone:'07700900333',email:'helen@example.org',address:'5 Rowley Avenue, Stafford',postcode:'ST17 9AA',
       description:'Two bags of winter coats (adult sizes), 3 blankets and a sleeping bag – all washed',categories:['clothes','bedding'],quantity:'2 bags',use_by:null,photos:['a','b','c'],handover:'collect',collect_date:days(1),collect_from:'10:00:00',collect_to:'12:00:00',notes:'Ring the bell twice',status:'pending'},
@@ -97,6 +101,7 @@ async function shot(page, url, file, { w = 390, h = 844, full = true, mock = tru
     const u = r.request().url();
     if (u.includes('supabase-js')) return r.fulfill({ contentType: 'text/javascript', body: STUB });
     if (mock && u.endsWith('/assets/js/config.js')) return r.fulfill({ contentType: 'text/javascript', body: CONFIG });
+    if (u.includes('/rest/v1/rpc/')) { const n = u.split('/rpc/')[1].split('?')[0]; return r.fulfill({ contentType: 'application/json', body: JSON.stringify(MOCK.rpc[n] ?? []) }); }
     if (u.startsWith('http://local/')) { const f = path.join(root, decodeURIComponent(new URL(u).pathname)); const ff = fs.existsSync(f) && fs.statSync(f).isDirectory() ? path.join(f, 'index.html') : f;
       if (fs.existsSync(ff)) return r.fulfill({ path: ff, contentType: ff.endsWith('.js') ? 'text/javascript' : undefined }); return r.fulfill({ status: 404, body: '' }); }
     return r.abort();
@@ -120,6 +125,9 @@ await shot(null, '/', 'home-donate.png', { w: 1280, h: 800, full: false, before:
 await shot(null, '/admin/#offers', 'admin-offers.png', { w: 1280, h: 900, full: false, before: async p => { await p.waitForTimeout(500); } });
 await shot(null, '/admin/#offers', 'admin-offer-drawer.png', { w: 1280, h: 1100, full: false, before: async p => { await p.waitForTimeout(500); await p.click('[data-oid]'); await p.waitForTimeout(600); } });
 await shot(null, '/volunteer/', 'vol-collections.png', { w: 390, h: 844, before: async p => { await p.waitForTimeout(500); await p.click('[data-tab=collections]'); await p.waitForTimeout(700); } });
+await shot(null, '/', 'home-impact.png', { w: 1280, h: 760, full: false, before: async p => { await p.waitForTimeout(600); await p.evaluate(() => document.getElementById('impact').scrollIntoView()); await p.waitForTimeout(300); } });
+await shot(null, '/', 'home-impact-phone.png', { w: 390, h: 844, full: false, before: async p => { await p.waitForTimeout(600); await p.evaluate(() => document.getElementById('impact').scrollIntoView()); await p.waitForTimeout(300); } });
+await shot(null, '/admin/#settings', 'admin-impact.png', { w: 1280, h: 900, full: false, before: async p => { await p.waitForTimeout(800); await p.evaluate(() => document.getElementById('impactCard').scrollIntoView()); await p.waitForTimeout(300); } });
 await shot(null, '/foodbank/', 'foodbank-phone.png', { mock: false, before: async p => { await p.check('input[value=referrer]'); } });
 await shot(null, '/foodbank/', 'foodbank-desktop.png', { w: 1280, h: 900, full: false, mock: false });
 await shot(null, '/volunteer/', 'vol-home-phone.png');

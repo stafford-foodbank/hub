@@ -478,5 +478,28 @@ run(f"update surplus_offers set created_at = now() - interval '13 months' where 
 res = json.loads(run("select purge_expired_data()")[1])
 check("offers older than 12 months are deleted at night", res["surplus_offers"] == 1 and run(f"select count(*) from surplus_offers where id={oid3}")[1].strip() == "0", res)
 
+print("\n17. Public impact numbers (016)")
+imp = json.loads(expect_ok("anyone can read the impact numbers", "select public_impact()", anon=True))
+check("…enabled, with this year and all-time totals", imp["enabled"] and "people_fed" in imp["this_year"] and "kg_saved" in imp["all_time"], imp)
+check("…no names or personal details in it", not any(k in json.dumps(imp) for k in ("@", "full_name", "postcode", "phone")))
+expect_err("anon cannot read the yearly table", "select * from impact_years", anon=True, contains="permission denied")
+expect_err("a volunteer cannot add figures", "insert into impact_years (year, kind, people_fed) values (2019, 'manual', 100)", rem, contains="row-level security")
+expect_ok("admin adds old figures for 2019 (once)", "insert into impact_years (year, kind, people_fed, parcels, volunteer_hours, kg_saved, donations) values (2019, 'manual', 1200, 400, 3000, 5000, 60)", eileen)
+expect_err("admin cannot fake the automatic (archived) figures", "insert into impact_years (year, kind, people_fed) values (2018, 'archived', 5)", eileen, contains="row-level security")
+imp2 = json.loads(run("select public_impact()", anon=True)[1])
+check("…old figures are added to the all-time totals, 'since 2019'", imp2["since"] == 2019 and imp2["all_time"]["people_fed"] == imp["all_time"]["people_fed"] + 1200 and imp2["this_year"] == imp["this_year"], (imp, imp2))
+before = imp2["all_time"]
+run("update foodbank_requests set created_at = now() - interval '4 years' where id = (select min(id) from foodbank_requests where status <> 'cancelled')")
+mid = json.loads(run("select public_impact()", anon=True)[1])["all_time"]
+run("select purge_expired_data()")
+after = json.loads(run("select public_impact()", anon=True)[1])["all_time"]
+check("deleting old personal records keeps the totals the same", after == mid == before, (before, mid, after))
+check("…the deleted request is now counted in that year's archived totals", run("select count(*) from impact_years where kind = 'archived' and parcels >= 1")[1].strip() != "0")
+live = json.loads(expect_ok("admin sees live totals per year", "select admin_impact_live()", eileen))
+check("…as a list of years", isinstance(live, list))
+run("update settings set impact_public = false")
+check("impact numbers can be turned off", json.loads(run("select public_impact()", anon=True)[1]) == {"enabled": False})
+run("update settings set impact_public = true")
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

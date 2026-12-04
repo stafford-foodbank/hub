@@ -250,6 +250,15 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
 .lang b{display:block;font-size:13px;color:var(--teal);margin-bottom:6px}
 .lang p{margin:0;font-size:16px;line-height:1.6}
 .lang[dir=rtl]{text-align:right}
+.impact{background:var(--teal-d);color:#fff}
+.impact .kicker{color:var(--sun)} .impact .lead{color:#c6dbd7}
+.impact-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}
+@media (max-width:900px){.impact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.impact-tile{padding:18px 16px}}
+.impact-tile{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:22px 22px 20px}
+.impact-tile b{display:block;font-family:"DM Sans",sans-serif;font-weight:800;font-size:clamp(34px,4.4vw,48px);line-height:1;color:#fff;font-variant-numeric:tabular-nums}
+.impact-tile span{display:block;margin-top:8px;font-weight:600}
+.impact-tile small{display:block;margin-top:6px;color:#c6dbd7;font-size:14px}
+.impact-note{margin:18px 0 0;font-size:14px;color:#c6dbd7}
 .langhead{margin:34px 0 0;font-weight:700;font-family:"DM Sans",sans-serif;font-size:18px}
 @media(max-width:980px){.langs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.langs{grid-template-columns:minmax(0,1fr)}}
@@ -318,6 +327,15 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
           <ul><li>Surplus from shops and suppliers</li><li>Shared across Stafford</li><li>Less waste, more meals</li></ul>
           <a class="more" href="give/">Give your surplus food or items →</a></div></article>
       </div>
+    </div>
+  </section>
+
+  <section class="band impact" id="impact" hidden aria-labelledby="impactTitle">
+    <div class="wrap">
+      <p class="kicker">Our impact</p>
+      <h2 id="impactTitle">What we've done together</h2>
+      <div class="impact-grid" id="impactGrid"></div>
+      <p class="impact-note" id="impactNote">Live figures from our own records, updated automatically. Never any personal details.</p>
     </div>
   </section>
 
@@ -534,6 +552,22 @@ if (!SUPABASE_URL.includes('YOUR-PROJECT')) {
         document.getElementById('welcomeLangs').innerHTML = langs.map(l => `<div class="lang"${rtl(l.text) ? ' dir="rtl"' : ''}><b>${esc(l.label)}</b><p>${esc(l.text)}</p></div>`).join('');
         document.getElementById('langHead').hidden = !langs.length;
       }
+    }
+  } catch {}
+  try {
+    const im = await call('public_impact');
+    const fmt = n => Number(n || 0).toLocaleString('en-GB');
+    const tiles = [['people_fed', 'people fed by Stafford Foodbank'], ['parcels', 'emergency food parcels'], ['kg_saved', 'kg of surplus food and goods saved from waste'],
+      ['volunteer_hours', 'hours given by volunteers'], ['donations', 'donations collected by our drivers']]
+      .filter(([k]) => Number(im?.this_year?.[k]) > 0 || Number(im?.all_time?.[k]) > 0);
+    if (im?.enabled && tiles.length) {
+      const sinceTxt = im.since && im.since < im.year ? ` since ${im.since}` : '';
+      document.getElementById('impactTitle').textContent = `What we've done together in ${im.year}`;
+      document.getElementById('impactGrid').innerHTML = tiles.map(([k, label]) => {
+        const y = Number(im.this_year[k]) || 0, a = Number(im.all_time[k]) || 0;
+        return `<div class="impact-tile"><b>${y > 0 ? fmt(y) : fmt(a)}</b><span>${esc(label)}${y > 0 ? '' : esc(sinceTxt)}</span>${y > 0 && a > y ? `<small>${fmt(a)}${esc(sinceTxt)}</small>` : ''}</div>`;
+      }).join('') + (Number(im.volunteers) > 0 ? `<div class="impact-tile"><b>${fmt(im.volunteers)}</b><span>volunteers and staff today</span></div>` : '');
+      document.getElementById('impact').hidden = false;
     }
   } catch {}
   try {
