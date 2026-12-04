@@ -38,11 +38,13 @@ h1 { font: 700 clamp(20px, 4vw, 42px)/1.1 "Libre Baskerville", serif; margin: .6
 .sig { text-align: left; }
 .sig .script { font: 600 clamp(18px, 3.2vw, 34px) "Dancing Script", cursive; color: var(--teal-d); line-height: 1; padding: 0 4px 2px; border-bottom: 1px solid var(--ink); min-width: 15em; }
 .sig small, .meta small { display: block; font-size: clamp(8px, 1.1vw, 12px); color: var(--muted); margin-top: 4px; }
-.meta { text-align: right; font-size: clamp(8px, 1.1vw, 12px); color: var(--muted); }
+.meta { text-align: right; font-size: clamp(8px, 1.1vw, 12px); color: var(--muted); display: flex; align-items: flex-end; gap: 10px; }
+.meta .qr { width: clamp(56px, 9vw, 92px); flex: none; }
+.meta .qr svg { width: 100%; height: auto; display: block; }
 .revoked { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .revoked span { transform: rotate(-18deg); border: 4px solid #c0392b; color: #c0392b; font: 800 clamp(24px, 6vw, 64px) "DM Sans", sans-serif; padding: 6px 24px; background: rgba(255,255,255,.85); }
 .empty { max-width: 560px; margin: 60px auto; background: #fff; padding: 28px; border-radius: 16px; text-align: center; }
-@media (max-width: 640px) { .sheet { aspect-ratio: auto; min-height: 560px; } .foot { flex-direction: column; align-items: center; gap: 14px; } .sig, .meta { text-align: center; } .sig .script { min-width: 0; } }
+@media (max-width: 640px) { .sheet { aspect-ratio: auto; min-height: 560px; } .foot { flex-direction: column; align-items: center; gap: 14px; } .sig, .meta { text-align: center; } .meta { flex-direction: column; align-items: center; } .sig .script { min-width: 0; } }
 @media print {
   @page { size: A4 landscape; margin: 0; }
   body { background: #fff; } .bar { display: none; }
@@ -56,6 +58,7 @@ h1 { font: 700 clamp(20px, 4vw, 42px)/1.1 "Libre Baskerville", serif; margin: .6
 <div id="out"></div>
 <script type="module">
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../assets/js/config.js';
+import { qrSvg } from '../assets/js/qrcode.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const long = d => new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const code = new URLSearchParams(location.search).get('c') || '';
@@ -86,7 +89,8 @@ if (!c) {
     ${c.skills?.length ? `<div class="skills">${c.skills.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
     <p class="statement">“${esc(c.statement)}”</p>
     <div class="foot"><div class="sig"><div class="script">${esc(c.signatory)}</div><small>${esc(c.signatory)}${c.signatory_title ? ', ' + esc(c.signatory_title) : ''} · Staffordshire Community Hub</small></div>
-      <div class="meta">Issued ${esc(long(c.issued))}<small>Certificate ${esc(c.cert_no)} · check it is genuine at<br>${esc(location.origin + location.pathname)}?c=…</small></div></div>
+      <div class="meta"><div>Issued ${esc(long(c.issued))}<small>Certificate ${esc(c.cert_no)}<br>Scan the code to check it is genuine</small></div>
+        <div class="qr">${qrSvg(location.origin + location.pathname + '?c=' + encodeURIComponent(code || 'preview'))}</div></div></div>
     </div>${c.revoked ? '<div class="revoked"><span>WITHDRAWN</span></div>' : ''}</section>`;
   const pr = document.getElementById('print'), cp = document.getElementById('copy');
   pr.hidden = false; cp.hidden = false;

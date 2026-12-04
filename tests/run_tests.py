@@ -338,5 +338,43 @@ check("number cannot be changed; check page shows it was withdrawn", c["cert_no"
 
 check("admin alerts go to the hub's own address, not the old Gmail", run("select admin_emails::text from settings where id=1")[1] == "{manager@staffordshirecommunityhub.org}", run("select admin_emails::text from settings where id=1")[1])
 
+print("\n13. UK GDPR: retention, subject access and erasure")
+mine = json.loads(expect_ok("volunteer downloads their own data", f"select export_person('{vol}')", vol))
+check("…includes profile, attendance and certificates, but not staff notes", mine["person"]["email"] == "vol@hub.test" and "attendance" in mine and mine["staff_notes"] is None and "09644409" in mine["controller"], list(mine))
+expect_err("volunteer cannot download someone else's data", f"select export_person('{other}')", vol, contains="your own")
+full = json.loads(expect_ok("admin downloads anyone's data", f"select export_person('{vol}')", eileen))
+check("…admin export includes staff notes", isinstance(full["staff_notes"], list))
+expect_err("anon cannot download data", f"select export_person('{vol}')", anon=True, contains="permission denied")
+
+expect_err("volunteer cannot run the clean-up", "select purge_expired_data()", vol, contains="admins only")
+run("update foodbank_requests set created_at = now() - interval '4 years' where id = (select min(id) from foodbank_requests)")
+old_fb = int(run("select count(*) from foodbank_requests where created_at < now() - interval '3 years'")[1])
+gone = new_user("gone@hub.test")
+run(f"insert into people (id, full_name, email, phone, status, created_at, approved_at) values ('{gone}', 'Turned Down', 'gone@hub.test', '07700900000', 'rejected', now() - interval '1 year', now() - interval '1 year')")
+res = json.loads(expect_ok("admin runs the clean-up now", "select purge_expired_data()", eileen))
+check("…old foodbank requests deleted", old_fb >= 1 and res["foodbank_requests"] == old_fb and run("select count(*) from foodbank_requests where created_at < now() - interval '3 years'")[1] == "0", (old_fb, res))
+check("…recent foodbank requests kept", int(run("select count(*) from foodbank_requests")[1]) > 0)
+check("…old rejected application and its account deleted", res["rejected_applications"] == 1 and run(f"select count(*) from auth.users where id='{gone}'")[1] == "0", res)
+check("…the cron job can run it too (no signed-in user)", run("select (purge_expired_data()->>'foodbank_requests')::int")[0])
+
+rev = json.loads(expect_ok("admin sees who has not been active for a long time", "select admin_retention_review()", eileen))
+check("…returns a list", isinstance(rev, list))
+expect_err("volunteer cannot see the review list", "select admin_retention_review()", vol, contains="admins only")
+
+expect_err("volunteer cannot erase anyone", f"select admin_erase_person('{other}', 'x')", vol, contains="admins only")
+oname = run(f"select full_name from people where id='{other}'")[1]
+expect_err("erase needs the exact full name", f"select admin_erase_person('{other}', 'wrong name')", eileen, contains="full name")
+expect_err("admin cannot erase themself", f"select admin_erase_person('{eileen}', 'x')", eileen, contains="your own")
+# a person who approved/issued things for others can still be erased
+run(f"update people set is_admin=true where id='{vol}'")
+run(f"update volunteer_certificates set issued_by='{vol}'")
+run(f"update people set approved_by='{vol}' where id='{other}'")
+expect_err("cannot erase another admin", f"select admin_erase_person('{vol}', 'x')", eileen, contains="admin rights")
+run(f"update people set is_admin=false where id='{vol}'")
+vname = run(f"select full_name from people where id='{vol}'")[1]
+r = json.loads(expect_ok("admin erases a volunteer (typing their name)", f"select admin_erase_person('{vol}', '{vname}')", eileen))
+check("…person, account, attendance and certificates are gone", run(f"select (select count(*) from people where id='{vol}') + (select count(*) from auth.users where id='{vol}') + (select count(*) from attendance where person_id='{vol}') + (select count(*) from volunteer_certificates where person_id='{vol}')")[1] == "0", r)
+check("…records they approved for others are kept", run(f"select count(*) from people where id='{other}' and approved_by is null")[1] == "1")
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

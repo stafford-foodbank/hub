@@ -131,6 +131,12 @@ async function viewApprovals() {
   }, '…')));
 }
 // two-tap confirm (browser pop-ups are avoided)
+function downloadJson(obj, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }));
+  a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
 function confirmInline(btn, text) {
   if (btn.dataset.armed) return true;
   btn.dataset.armed = '1'; const t = btn.textContent; btn.textContent = 'Tap again to confirm';
@@ -212,7 +218,12 @@ async function personDrawer(id) {
       ${att.map(a => `<tr><td>${esc(fmtDate(a.work_date))}</td><td>${esc(fmtTime(a.check_in))}</td><td>${esc(fmtTime(a.check_out) || '–')}</td><td class="num">${a.hours ?? '–'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No attendance yet.</p>'}</div>
     <div class="card"><h3>Private notes <span class="hint" style="display:inline">(admins only)</span></h3>
       <textarea id="d_note" placeholder="Add a note…" style="min-height:70px"></textarea><button class="btn small" id="d_addnote" style="margin-top:8px">Add note</button>
-      <div style="margin-top:10px">${notes.map(n => `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="muted small">${esc(fmtDateTime(n.created_at))}</div>${paras(n.note)}</div>`).join('')}</div></div>`);
+      <div style="margin-top:10px">${notes.map(n => `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="muted small">${esc(fmtDateTime(n.created_at))}</div>${paras(n.note)}</div>`).join('')}</div></div>
+    <div class="card"><h3>Data protection</h3>
+      <p class="muted small">If ${esc(p.full_name.split(' ')[0])} asks for a copy of their information, download it and email it to them within one month. If they ask you to delete it, and you do not need to keep it (for example for a safeguarding concern or an insurance claim), delete it here. This cannot be undone.</p>
+      <div class="row"><button class="btn ghost small" id="d_export">Download all their data</button></div>
+      <label for="d_erase_name" style="margin-top:12px">To delete permanently, type their full name: <b>${esc(p.full_name)}</b></label>
+      <div class="row"><input type="text" id="d_erase_name" autocomplete="off" style="max-width:320px"><button class="btn danger small" id="d_erase">Delete permanently</button></div></div>`);
   $('#d_save', body).addEventListener('click', e => busy(e.currentTarget, async () => {
     try {
       must(await sb.from('people').update({ status: $('#d_status').value, person_type: $('#d_type').value, is_admin: $('#d_admin').checked }).eq('id', id));
@@ -227,6 +238,19 @@ async function personDrawer(id) {
     } catch (err) { toast(err.message, true); }
   }));
   $('#d_issue', body).addEventListener('click', () => issueCertificate(id));
+  $('#d_export', body).addEventListener('click', e => busy(e.currentTarget, async () => {
+    try { downloadJson(await rpc('export_person', { p_id: id }), `data-${p.full_name.replace(/[^a-z0-9]+/gi, '-')}-${isoDate(new Date())}.json`); toast('Downloaded.'); } catch (err) { toast(err.message, true); }
+  }));
+  $('#d_erase', body).addEventListener('click', e => {
+    if (!confirmInline(e.currentTarget, `This deletes ${p.full_name}, their account and all their records for good.`)) return;
+    busy(e.currentTarget, async () => {
+      try {
+        const r = await rpc('admin_erase_person', { p_id: id, p_confirm: $('#d_erase_name').value });
+        for (const [bucket, paths] of Object.entries(r.files || {})) if (paths.length) await sb.storage.from(bucket).remove(paths);
+        peopleCache = []; toast(`${r.deleted} has been deleted.`); closeDrawer(); render();
+      } catch (err) { toast(err.message, true); }
+    });
+  });
   $$('[data-revoke]', body).forEach(b => b.addEventListener('click', () => {
     if (!confirmInline(b, 'Withdraw this certificate? The check page will show it as withdrawn.')) return;
     busy(b, async () => { try { must(await sb.from('volunteer_certificates').update({ revoked: true, revoked_reason: 'Withdrawn by the hub' }).eq('id', Number(b.dataset.revoke))); toast('Withdrawn.'); personDrawer(id); } catch (err) { toast(err.message, true); } });
@@ -590,6 +614,21 @@ async function viewSettings() {
 
     ${welcomeCard(s)}
 
+    <div class="card"><h2>QR code posters</h2>
+      <p class="muted">Print these for the front door, the noticeboard and leaflets. Scanning opens the page straight away on any phone.</p>
+      <div class="row"><a class="btn ghost" target="_blank" rel="noopener" href="../qr/?p=foodbank">Foodbank form poster</a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="../qr/?p=volunteer">Volunteer check-in poster</a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="../qr/?p=site">Website poster</a></div></div>
+
+    <div class="card"><h2>Data protection (UK GDPR)</h2>
+      <p class="muted small">How long records are kept. Older records are deleted automatically every night. Check these periods with Eileen and the Trussell Trust before changing them, and keep the privacy notice the same.</p>
+      <div class="grid2"><div><label for="r_fb">Foodbank requests (months)</label><input type="number" id="r_fb" min="6" max="120" value="${s.foodbank_keep_months ?? 36}"></div>
+        <div><label for="r_att">Check-ins and rota bookings (months)</label><input type="number" id="r_att" min="6" max="120" value="${s.attendance_keep_months ?? 36}"></div>
+        <div><label for="r_rej">Applications turned down (months)</label><input type="number" id="r_rej" min="1" max="24" value="${s.rejected_keep_months ?? 6}"></div>
+        <div><label for="r_rev">List people not seen for (months)</label><input type="number" id="r_rev" min="6" max="120" value="${s.leaver_review_months ?? 24}"></div></div>
+      <div class="row" style="margin-top:12px"><button class="btn primary small" id="r_save">Save periods</button><button class="btn ghost small" id="r_run">Run clean-up now</button></div>
+      <h3 style="margin-top:16px">People not seen for a long time</h3><div id="r_list" class="muted small">Loading…</div></div>
+
     <div class="card"><div class="between"><h2 style="margin:0">Roles and rota</h2><button class="btn ghost small" id="r_add">Add a role</button></div>
       <p class="muted small">Tick the days each role runs, the hours and how many people you need. "Bookable" off = no rota for this role (e.g. Manager).</p>
       <div class="tablewrap"><table><thead><tr><th>Role</th><th>Days</th><th>Hours</th><th>Min</th><th>Max</th><th>Bookable</th><th>Active</th><th></th></tr></thead><tbody>
@@ -618,6 +657,22 @@ async function viewSettings() {
       toast('Settings saved.');
     } catch (err) { toast(err.message, true); }
   }));
+  $('#r_save').addEventListener('click', e => busy(e.currentTarget, async () => {
+    try {
+      must(await sb.from('settings').update({ foodbank_keep_months: Number($('#r_fb').value), attendance_keep_months: Number($('#r_att').value),
+        rejected_keep_months: Number($('#r_rej').value), leaver_review_months: Number($('#r_rev').value) }).eq('id', 1));
+      toast('Saved.');
+    } catch (err) { toast(/check/.test(err.message) ? 'Please use 6–120 months (1–24 for applications turned down).' : err.message, true); }
+  }));
+  $('#r_run').addEventListener('click', e => busy(e.currentTarget, async () => {
+    try { const r = await rpc('purge_expired_data'); toast(`Done: ${r.foodbank_requests} foodbank requests, ${r.attendance} check-ins, ${r.bookings} bookings and ${r.rejected_applications} old applications deleted.`); } catch (err) { toast(err.message, true); }
+  }));
+  rpc('admin_retention_review').then(list => {
+    $('#r_list').innerHTML = list.length ? list.map(x => `<div class="shift"><div><b>${esc(x.name)}</b> ${statusBadge(x.status)}<div class="muted small">Last seen ${esc(fmtDate(x.last_seen))}</div></div>
+      <button class="btn ghost small" data-rperson="${esc(x.id)}">Open</button></div>`).join('') + '<p class="small">Ask each person if they still want to volunteer. If not, delete their record from their page (unless you must keep it).</p>'
+      : 'Nobody – all records are in use.';
+    $$('[data-rperson]').forEach(b => b.addEventListener('click', () => personDrawer(b.dataset.rperson)));
+  }).catch(err => { $('#r_list').textContent = /admin_retention_review/.test(err.message) ? 'Run supabase/migrations/012_data_retention.sql in Supabase to turn this on.' : err.message; });
   $$('[data-rsave]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
     const tr = b.closest('tr'), v = k => $(`[data-k=${k}]`, tr);
     try {

@@ -87,6 +87,19 @@ $('#newPwForm').addEventListener('submit', async e => {
 sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { $('#auth').hidden = true; $('#app').hidden = true; $('#newPwForm').hidden = false; } });
 
 $('#signOut').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+document.addEventListener('click', e => {
+  if (e.target.id !== 'myData') return;
+  busy(e.target, async () => {
+    try {
+      const { data: { user } } = await sb.auth.getUser();
+      const d = await rpc('export_person', { p_id: user.id });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+      a.download = 'my-information-staffordshire-community-hub.json'; document.body.append(a); a.click(); a.remove();
+      toast('Downloaded.');
+    } catch (err) { toast(err.message, true); }
+  });
+});
 
 /* ---------------- Main flow ---------------- */
 async function start() {
@@ -459,7 +472,8 @@ function viewDetails() {
       <div class="grid2">${inp('reference_name', 'Name')}${inp('reference_contact', 'Phone or email')}</div></div>
     <div class="card"><h2>Consent</h2>
       ${yn('photo_consent', 'Are you happy to appear in photos on our social media?')}
-      <div class="field" style="margin-top:10px"><label class="opt"><input type="checkbox" name="data_consent" ${p.data_consent ? 'checked' : ''}><span>I agree the hub may keep these details to manage my volunteering * <a href="../privacy/" target="_blank" rel="noopener">(how we use your information)</a></span></label></div></div>
+      <div class="field" style="margin-top:10px"><label class="opt"><input type="checkbox" name="data_consent" ${p.data_consent ? 'checked' : ''}><span>I agree the hub may keep these details to manage my volunteering, including any health or access information and the optional gender and ethnicity details I choose to give (used only to keep me safe and, as anonymous numbers, to check we welcome everyone) * <a href="../privacy/" target="_blank" rel="noopener">(how we use your information)</a></span></label></div>
+      <p class="muted small" style="margin:8px 0 0">You can change your mind at any time, ask for a copy of your information or ask us to delete it: email info@staffordshirecommunityhub.org. <button type="button" class="btn ghost small" id="myData">Download my information</button></p></div>
     <div class="card"><h2>Volunteer agreement *</h2>
       <div class="opts" style="grid-template-columns:minmax(0,1fr)">
         <label class="opt"><input type="checkbox" name="decl_nature" ${p.declarations_at ? 'checked' : ''}><span>I understand the nature of the voluntary activities I will be involved with</span></label>

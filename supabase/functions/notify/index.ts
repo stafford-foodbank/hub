@@ -45,7 +45,7 @@ const box = (title: string, body: string, link: string, label: string) => `
     <div style="background:#12343b;color:#fff;padding:16px 20px;border-radius:10px 10px 0 0;font-size:18px;font-weight:bold">${title}</div>
     <div style="border:1px solid #dfe6e3;border-top:0;padding:18px 20px;border-radius:0 0 10px 10px;font-size:15px;line-height:1.5">${body}
       <p style="margin:20px 0 0"><a href="${link}" style="background:#e4572e;color:#fff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px;display:inline-block">${label}</a></p>
-    </div></div>`;
+    </div><p style="font-size:11px;color:#6b7b79;margin:12px 4px 0">Staffordshire Community Hub CIC · Registered in England and Wales, company no. 09644409 · Registered office: 18 Gaolgate Street, Stafford ST16 2BQ</p></div>`;
 
 // =====================================================================
 // PDF building blocks
@@ -194,7 +194,7 @@ class Layout {
     if (logo) { try { const img = await this.pdf.embedPng(logo); this.page.drawImage(img, { x, y: this.y - 50, width: 50, height: 50 }); x += 60; } catch { /* no logo */ } }
     this.text(title, x, this.y - 18, { font: this.f.bold, size: 18, color: C.tealD });
     this.text(sub, x, this.y - 33, { size: 10.5, color: C.ink });
-    this.text('Staffordshire Community Hub CIC · 18 Gaolgate Street, Stafford ST16 2BQ', x, this.y - 46, { size: 8, color: C.muted });
+    this.text('Staffordshire Community Hub CIC · Company no. 09644409 (England and Wales) · 18 Gaolgate Street, Stafford ST16 2BQ', x, this.y - 46, { size: 8, color: C.muted });
     const bw = 150, bx = this.W - this.M - bw;
     this.rect(bx, this.y - 50, bw, 50, { fill: C.mint, border: C.teal });
     this.text(refLabel, bx + 9, this.y - 13, { font: this.f.bold, size: 6.8, color: C.teal });

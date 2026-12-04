@@ -52,6 +52,13 @@ select item as "Check", result as "Result" from (values
   (6, 'Home page welcome section (011)',
       case when exists (select 1 from pg_proc where proname = 'public_welcome')
             and (select welcome is not null from public.settings where id = 1) then 'OK' else 'MISSING' end),
+  (10, 'Data retention, download and delete tools (012)',
+      case when exists (select 1 from pg_proc where proname = 'purge_expired_data')
+            and exists (select 1 from pg_proc where proname = 'admin_erase_person')
+            and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'settings' and column_name = 'foodbank_keep_months') then 'OK' else 'MISSING' end),
+  (11, 'Nightly clean-up (012)',
+      case when exists (select 1 from pg_extension where extname = 'pg_cron') then 'OK – runs every night'
+           else 'Turn on Cron (Integrations → Cron), then run this file again' end),
   (7, 'Admin emails now',  (select array_to_string(admin_emails, ', ') from public.settings where id = 1)),
   (8, 'Foodbank inbox now', (select coalesce(foodbank_email, '(not set)') from public.settings where id = 1)),
   (9, 'Welcome section now', (select case when (welcome->>'enabled')::boolean is false then 'hidden' else 'shown' end from public.settings where id = 1))

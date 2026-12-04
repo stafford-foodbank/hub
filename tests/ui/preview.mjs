@@ -25,7 +25,7 @@ const rota = []; for (let i=0;i<14;i++){ const d=days(i); const dow=new Date(d+'
   roles.forEach((r,k)=>{ if(r.id===4 && dow!==6) return; const c=[3,6,7,2,5,1,4][(i+k)%7] % (r.max+1); rota.push({date:d,role_id:r.id,role:r.name,start:r.start,end:r.end,min:r.min,max:r.max,count:c,mine:(i===2&&k===0)?55:null,names:names.slice(0,c)}); }); }
 const person = {id:'u1',full_name:'Hassan Mohammed',email:'hassan@example.org',phone:'07700 900123',status:'approved',is_admin:true,person_type:'staff',application_completed_at:'2026-12-01',induction_completed_at:null,dob:'1995-03-02',address:'1 High St',postcode:'ST16 2BQ',dbs_status:'have',data_consent:true,photo_consent:true,created_at:'2026-11-30T10:00:00Z',approved_at:'2026-11-30T12:00:00Z'};
 const MOCK = { session:{user:{id:'u1',email:'hassan@example.org'}}, tables:{}, rpc:{
-  is_admin:true,
+  is_admin:true, admin_retention_review:[{id:'u9',name:'Daniel Old',status:'inactive',last_seen:'2024-05-10'}],
   my_state:{signed_in:true,registered:true,person:{...person,induction_completed_at:'2026-12-02'},roles:[{id:1,name:'Foodbank team',status:'approved'},{id:4,name:'Barber',status:'requested'}],induction:{required:3,passed:3},can_book:true,today:{date:iso(today),attendance:{check_in:new Date(today.getTime()-3600e3).toISOString(),check_out:null}},month_hours:12.5},
   my_today:{date:iso(today),roles:['Foodbank team'],team_today:['Amira','Tom','Priya'],
     tasks:[{id:1,title:'Phone the bakery about Friday\'s bread',details:'Ask if they can drop off before 10am.',priority:'high',for:'you',done:false},

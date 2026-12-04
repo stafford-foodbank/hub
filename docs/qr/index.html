@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>QR posters – Staffordshire Community Hub</title>
+<link rel="icon" href="../images/hub-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root { --ink:#14323a; --muted:#55686c; --teal:#1f7a6c; --teal-d:#12343b; --orange:#e4572e; --line:#dfe6e3; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: #eef1ef; color: var(--ink); font: 16px/1.5 Inter, system-ui, sans-serif; }
+.bar { max-width: 820px; margin: 18px auto; padding: 0 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bar button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1.5px solid var(--teal); background: #fff; color: var(--teal); font: 600 15px Inter, sans-serif; cursor: pointer; }
+.bar button[aria-pressed=true] { background: var(--teal-d); border-color: var(--teal-d); color: #fff; }
+.bar .print { margin-left: auto; background: var(--orange); border-color: var(--orange); color: #fff; }
+.poster { max-width: 820px; margin: 0 auto 40px; background: #fff; aspect-ratio: 210 / 297; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 7% 8%; box-shadow: 0 20px 50px -30px rgba(18,52,59,.5); }
+.poster img { width: 22%; }
+.poster .org { font: 700 clamp(12px, 2vw, 18px) "DM Sans", sans-serif; color: var(--teal); margin-top: 1.5%; }
+.poster h1 { font: 800 clamp(30px, 7vw, 64px)/1.05 "DM Sans", sans-serif; margin: 4% 0 2%; color: var(--teal-d); text-wrap: balance; }
+.poster p { font-size: clamp(15px, 2.6vw, 24px); color: var(--muted); margin: 0 0 4%; max-width: 85%; }
+.poster .qr { width: 52%; border: 3px solid var(--teal-d); border-radius: 18px; padding: 2.5%; }
+.poster .qr svg { width: 100%; height: auto; display: block; }
+.poster .scan { font: 800 clamp(18px, 3.4vw, 30px) "DM Sans", sans-serif; color: var(--orange); margin-top: 3%; }
+.poster .url { margin-top: auto; font-size: clamp(13px, 2.1vw, 19px); color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+@media print { @page { size: A4 portrait; margin: 0; } body { background: #fff; } .bar { display: none; } .poster { max-width: none; width: 210mm; height: 297mm; margin: 0; box-shadow: none; aspect-ratio: auto; } }
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<section class="poster" id="poster"></section>
+<script type="module">
+import { qrSvg } from '../assets/js/qrcode.js';
+const base = location.origin + location.pathname.replace(/qr\/?(index\.html)?$/, '');
+const POSTERS = {
+  foodbank:  { label: 'Foodbank form', path: 'foodbank/', title: 'Need food today?', text: 'Scan to fill in the Stafford Foodbank emergency form on your phone. It takes about 4 minutes and is confidential.', scan: 'Scan with your phone camera' },
+  volunteer: { label: 'Volunteers', path: 'volunteer/', title: 'Volunteers: sign in here', text: 'Scan to join, book your shifts, check in and see your tasks for today.', scan: 'Scan to check in' },
+  site:      { label: 'Website', path: '', title: 'Food, support and community', text: 'Find our opening times, how to get help, volunteer or donate.', scan: 'Scan to visit our website' }
+};
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let which = new URLSearchParams(location.search).get('p') || 'foodbank';
+if (!POSTERS[which]) which = 'foodbank';
+function draw() {
+  const p = POSTERS[which], url = base + p.path;
+  document.getElementById('bar').innerHTML = Object.entries(POSTERS).map(([k, v]) => `<button type="button" data-p="${k}" aria-pressed="${k === which}">${esc(v.label)}</button>`).join('') + '<button type="button" class="print" id="print">Print or save as PDF</button>';
+  document.getElementById('poster').innerHTML = `<img src="../images/hub-logo.png" alt=""><div class="org">Staffordshire Community Hub</div>
+    <h1>${esc(p.title)}</h1><p>${esc(p.text)}</p><div class="qr">${qrSvg(url, { size: 400 })}</div><div class="scan">${esc(p.scan)}</div><div class="url">${esc(url.replace(/^https?:\/\//, ''))}</div>`;
+  document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { which = b.dataset.p; history.replaceState(null, '', '?p=' + which); draw(); }));
+  document.getElementById('print').addEventListener('click', () => print());
+}
+draw();
+</script>
+</body>
+</html>
