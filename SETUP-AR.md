@@ -20,9 +20,9 @@
 ## المرحلة 2 – بناء قاعدة البيانات (5 دقائق)
 1. من القائمة اليسرى افتح **SQL Editor** ← **New query**.
 2. افتح ملف `supabase/migrations/001_schema.sql` في VS Code، انسخه كله، الصقه، واضغط **Run**. يجب أن تظهر `Success`.
-3. كرّر نفس الشيء بالترتيب مع: `002_security.sql` ← `003_functions.sql` ← `004_seed.sql` ← `005_induction_content.sql` ← `006_tasks_team_news_certificates.sql` ← `007_volunteer_certificates.sql` ← `008_professional_emails.sql` ← `009_signed_copies.sql` ← `010_drawn_signatures.sql`.
+3. كرّر نفس الشيء بالترتيب مع: `002_security.sql` ← `003_functions.sql` ← `004_seed.sql` ← `005_induction_content.sql` ← `006_tasks_team_news_certificates.sql` ← `007_volunteer_certificates.sql` ← `008_professional_emails.sql` ← `009_signed_copies.sql` ← `010_drawn_signatures.sql` ← `011_welcome_section.sql`.
    (الملف 006 يضيف: مهام اليوم، وشهادات التدريب، وصفحة الفريق، والأخبار، والتوقيعات، ومجلدات الملفات في **Storage**. والملف 007 يضيف شهادات التطوّع التي تصدرها إيلين.)
-   (008 يجعل التنبيهات تذهب إلى manager@، و009 يضيف توقيع استمارة بنك الطعام وإيميل بنك الطعام، و010 يضيف التوقيع بالإصبع في الـVolunteer Agreement وفي كل قسم من الـInduction.)
+   (008 يجعل التنبيهات تذهب إلى manager@، و009 يضيف توقيع استمارة بنك الطعام وإيميل بنك الطعام، و010 يضيف التوقيع بالإصبع في الـVolunteer Agreement وفي كل قسم من الـInduction، و011 يجعل قسم "New to Stafford?" في الصفحة الرئيسية يُظهَر أو يُخفى أو يُعدَّل من Admin → Settings.)
    **إذا كانت قاعدة البيانات موجودة من قبل:** لا تعد الملفات القديمة. شغّل فقط ملف `database-update.sql` الذي يضيف ما ينقص ويترك الموجود كما هو، وفي آخره جدول يقول لك إن كان كل شيء OK.
 4. افتح **Table Editor**: ستجد الجداول (people, roles, bookings, foodbank_requests…). وبجانب كل جدول يجب أن ترى أن **RLS enabled**.
 

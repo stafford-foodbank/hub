@@ -530,6 +530,42 @@ async function viewContent() {
   }, '…')));
 }
 
+/* ---------------- Home page: "New to Stafford?" section ---------------- */
+function welcomeCard(s) {
+  const w = s.welcome && typeof s.welcome === 'object' ? s.welcome : {};
+  const tiles = Array.isArray(w.tiles) ? w.tiles : [];
+  const langs = Array.isArray(w.languages) ? w.languages : [];
+  const field = (id, label, v, area = false, hint = '') => `<div><label for="${id}">${label}${hint ? `<span class="hint">${hint}</span>` : ''}</label>${area
+    ? `<textarea id="${id}" rows="3" dir="auto">${esc(v || '')}</textarea>` : `<input type="text" id="${id}" dir="auto" value="${esc(v || '')}">`}</div>`;
+  return `<div class="card" id="welcomeCard"><div class="between"><h2 style="margin:0">Home page: “New to Stafford?” section</h2>
+      <a class="small" target="_blank" rel="noopener" href="${esc((s.site_url || '').replace(/\/$/, ''))}/#welcome">See it on the website →</a></div>
+    <p class="muted small">The welcome for refugees and people seeking asylum. Changes appear on the website as soon as you save.</p>
+    <label class="opt" style="margin:10px 0 4px"><input type="checkbox" id="w_on" ${w.enabled === false ? '' : 'checked'}><span>Show this section on the home page</span></label>
+    <div class="grid2">${field('w_kicker', 'Small heading', w.kicker)}${field('w_title', 'Title', w.title)}</div>
+    ${field('w_lead', 'Introduction', w.lead, true)}
+    <div class="grid3">${[0, 1, 2].map(i => `<div>${field(`w_t${i}t`, `Box ${i + 1}: title`, tiles[i]?.title)}${field(`w_t${i}x`, `Box ${i + 1}: text`, tiles[i]?.text, true, 'Leave both empty to hide this box.')}</div>`).join('')}</div>
+    ${field('w_note', 'Note next to the buttons', w.note)}
+    <h3 style="margin:18px 0 4px">In other languages</h3>
+    <p class="muted small">Short welcome messages. Ask someone who speaks the language to check the text before saving. Empty rows are not shown.</p>
+    ${[0, 1, 2, 3, 4, 5].map(i => `<div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,2.4fr)">${field(`w_l${i}n`, 'Language', langs[i]?.label)}${field(`w_l${i}x`, 'Text', langs[i]?.text, true)}</div>`).join('')}
+    <button class="btn primary" id="w_save" style="margin-top:14px">Save section</button></div>`;
+}
+
+function bindWelcome() {
+  $('#w_save').addEventListener('click', e => busy(e.currentTarget, async () => {
+    const v = id => $('#' + id).value.trim();
+    const welcome = {
+      enabled: $('#w_on').checked, kicker: v('w_kicker'), title: v('w_title'), lead: v('w_lead'), note: v('w_note'),
+      tiles: [0, 1, 2].map(i => ({ title: v(`w_t${i}t`), text: v(`w_t${i}x`) })),
+      languages: [0, 1, 2, 3, 4, 5].map(i => ({ label: v(`w_l${i}n`), text: v(`w_l${i}x`) })).filter(l => l.text),
+    };
+    try {
+      must(await sb.from('settings').update({ welcome, updated_at: new Date().toISOString() }).eq('id', 1));
+      toast(welcome.enabled ? 'Saved – the section is shown on the home page.' : 'Saved – the section is hidden from the home page.');
+    } catch (err) { toast(err.message, true); }
+  }));
+}
+
 /* ---------------- Settings: hub, roles, induction ---------------- */
 async function viewSettings() {
   const s = must(await sb.from('settings').select('*').eq('id', 1).single());
@@ -552,6 +588,8 @@ async function viewSettings() {
         <div class="muted small">Signed forms, induction records and their personal details are only sent to addresses on the hub's own domain.</div></div></div>
       <button class="btn primary" id="s_save" style="margin-top:14px">Save settings</button></div>
 
+    ${welcomeCard(s)}
+
     <div class="card"><div class="between"><h2 style="margin:0">Roles and rota</h2><button class="btn ghost small" id="r_add">Add a role</button></div>
       <p class="muted small">Tick the days each role runs, the hours and how many people you need. "Bookable" off = no rota for this role (e.g. Manager).</p>
       <div class="tablewrap"><table><thead><tr><th>Role</th><th>Days</th><th>Hours</th><th>Min</th><th>Max</th><th>Bookable</th><th>Active</th><th></th></tr></thead><tbody>
@@ -567,6 +605,7 @@ async function viewSettings() {
       ${mods.map(m => `<div class="shift"><div><b>${esc(m.title)}</b> ${m.active ? '' : '<span class="badge">hidden</span>'}<div class="muted small">${m.role_id ? 'Only for ' + esc(roles.find(r => r.id === m.role_id)?.name || '') : 'Everyone'} · ${m.questions.length} question${m.questions.length === 1 ? '' : 's'}</div></div>
         <button class="btn ghost small" data-mod="${m.id}">Edit</button></div>`).join('')}</div>`;
 
+  bindWelcome(s);
   $('#s_here').addEventListener('click', e => busy(e.currentTarget, async () => {
     try { const p = await locate(); $('#s_lat').value = p.lat.toFixed(6); $('#s_lng').value = p.lng.toFixed(6); toast(`Location found (accurate to about ${Math.round(p.acc)} m). Press Save.`); } catch (err) { toast(err.message, true); }
   }, 'Finding…'));

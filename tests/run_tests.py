@@ -243,6 +243,17 @@ check("…saved with no signature", run(f"select signature is null from foodbank
 check("signed forms go to the foodbank inbox by default", run("select foodbank_email from settings where id=1")[1] == "staffordfoodbank@staffordshirecommunityhub.org")
 expect_err("foodbank inbox must look like an email", "update settings set foodbank_email='not an email' where id=1", contains="settings_foodbank_email_check")
 
+print("\n7b. Home page welcome section")
+w = json.loads(expect_ok("public page reads the welcome section (no login)", "select public_welcome()", anon=True))
+check("…starts shown, with the home page's text", w["enabled"] is True and w["title"] == "Refugees and people seeking asylum are welcome here" and len(w["tiles"]) == 3 and len(w["languages"]) == 4, w)
+expect_ok("admin hides the section", "update settings set welcome = jsonb_set(welcome, '{enabled}', 'false') where id=1", eileen)
+check("…public page sees it hidden", run("select public_welcome()->>'enabled'", anon=True)[1] == "false")
+expect_ok("volunteer tries to change it (no effect)", "update settings set welcome = '{\"enabled\": true}' where id=1", vol)
+check("…still hidden", run("select welcome->>'enabled' from settings where id=1")[1] == "false")
+expect_err("welcome must be an object", "update settings set welcome = '\"text\"' where id=1", contains="settings_welcome_check")
+expect_ok("admin shows it again", "update settings set welcome = jsonb_set(welcome, '{enabled}', 'true') where id=1", eileen)
+check("anon still cannot read the settings table", run("select count(*) from settings", anon=True)[1] in ("0",) or not run("select count(*) from settings", anon=True)[0])
+
 print("\n8. Daily tasks")
 expect_ok("admin creates a task for everyone", "insert into tasks (title, due_date) values ('Sort the bread delivery', london_today())", eileen)
 expect_ok("admin creates a task for the volunteer", f"insert into tasks (title, assigned_to, priority) values ('Phone the bakery', '{vol}', 'high')", eileen)

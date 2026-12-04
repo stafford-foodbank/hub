@@ -35,7 +35,7 @@ docs/                    → the website (GitHub Pages serves this folder)
   assets/js/config.js    → Supabase URL + anon key (edit this)
   assets/js/lib.js       → shared helpers (escaping, rpc, toasts, CSV, location)
   assets/js/*.js         → one script per page
-supabase/migrations/     → database: run 001 → 010 in order in the Supabase SQL editor
+supabase/migrations/     → database: run 001 → 011 in order in the Supabase SQL editor (live database: supabase/database-update.sql)
 supabase/functions/      → Edge Functions: notify (emails on events + PDFs: signed foodbank form, welcome pack, signed induction record, certificate), daily-digest (07:00 email), suggest-tasks (optional AI)
 tests/                   → database security tests + page previews
 ```
@@ -45,7 +45,7 @@ tests/                   → database security tests + page previews
 ```bash
 # Database security & logic tests (needs a local PostgreSQL 16)
 psql -c "create database hub" && for f in tests/supabase_stub.sql supabase/migrations/00*.sql; do psql -d hub -f $f; done
-tests/db.sh                                  # starts a local Postgres, loads everything, runs 178 checks
+tests/db.sh                                  # starts a local Postgres, loads everything, runs 187 checks
 
 # Page previews with fake data (needs Playwright)
 node tests/ui/preview.mjs                    # screenshots in tests/ui/shots/
