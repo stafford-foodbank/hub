@@ -84,6 +84,7 @@
    - إيميل بنك الطعام يُضبط من لوحة الأدمن: **Settings → Foodbank inbox** (افتراضياً staffordfoodbank@staffordshirecommunityhub.org).
    - للحماية: الاستمارات وسجلات الـInduction فيها بيانات شخصية وصحية، فلا تُرسل كـPDF إلا لعناوين على دومين الهب (`@staffordshirecommunityhub.org`). أي عنوان آخر (مثل Gmail) يصله تنبيه قصير فقط.
 6. **إيميل الصباح للمسؤولين:** انشر دالة ثانية بنفس الطريقة اسمها `daily-digest` من `supabase/functions/daily-digest/index.ts`.
+   نفس الدالة ترسل أيضاً للمتطوعين: **تذكيراً صباح يوم الشفت** (بدون كود الباب)، و**في أول كل شهر** إيميلاً «احجز أيامك للشهر القادم» مع الأيام التي تحتاج مساعدة. يمكن إيقاف أيٍّ منهما من **Admin → Settings**.
    ثم **Integrations → Cron → Create job**: الاسم `morning-email`، الجدول `0 7 * * *` (كل يوم 7 صباحاً)، النوع **Supabase Edge Function** ← `daily-digest`، Method **POST**، وأضف Header: `x-webhook-secret` = نفس النص العشوائي.
 7. (مُستحسن) **Authentication → SMTP Settings**: فعّل Custom SMTP بنفس حساب Resend، حتى تصل إيميلات التأكيد بدون تأخير.
 

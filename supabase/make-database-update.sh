@@ -59,6 +59,9 @@ select item as "Check", result as "Result" from (values
   (11, 'Nightly clean-up (012)',
       case when exists (select 1 from pg_extension where extname = 'pg_cron') then 'OK – runs every night'
            else 'Turn on Cron (Integrations → Cron), then run this file again' end),
+  (12, 'Volunteer reminder emails: shift day and 1st of the month (013)',
+      case when exists (select 1 from pg_proc where proname = 'shift_reminders_today')
+            and exists (select 1 from pg_proc where proname = 'monthly_rota_invites') then 'OK' else 'MISSING' end),
   (7, 'Admin emails now',  (select array_to_string(admin_emails, ', ') from public.settings where id = 1)),
   (8, 'Foodbank inbox now', (select coalesce(foodbank_email, '(not set)') from public.settings where id = 1)),
   (9, 'Welcome section now', (select case when (welcome->>'enabled')::boolean is false then 'hidden' else 'shown' end from public.settings where id = 1))

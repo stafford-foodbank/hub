@@ -1,6 +1,10 @@
-// Supabase Edge Function: morning email to the managers.
-// "Good morning – here is today": door code, who is booked, and the to-do list
-// (approvals, foodbank requests, short shifts, probation, certificates, news…).
+// Supabase Edge Function: the 7am emails.
+//  1. Managers: "Good morning – here is today": door code, who is booked, and the to-do list
+//     (approvals, foodbank requests, short shifts, probation, certificates, news…).
+//  2. Volunteers booked today (migration 013, can be turned off in Admin → Settings):
+//     a short reminder of their shift and how to cancel. Never the door code.
+//  3. On the 1st of each month (migration 013, can be turned off): every volunteer who can book
+//     gets "please book your shifts for next month", with the days in their roles that need people.
 //
 // Schedule it with Supabase Cron (Integrations → Cron → Create job → "Supabase Edge Function"),
 // every day at 07:00 (cron: 0 7 * * *), method POST, header x-webhook-secret = WEBHOOK_SECRET.
@@ -18,7 +22,26 @@ Deno.serve(async req => {
   const { data: s } = await admin.from('settings').select('admin_emails, site_url').eq('id', 1).single();
   const site = (s?.site_url || '').replace(/\/$/, '');
   const to: string[] = s?.admin_emails || [];
-  if (!to.length) return new Response('No admin emails set');
+  const managers = to.length ? await sendDigest(d, to, site) : 'no admin emails set';
+  const volunteers = await sendReminders(site);
+  const monthly = String(d.date).endsWith('-01') || new URL(req.url).searchParams.get('monthly') === 'test' ? await sendMonthly(site) : 'not the 1st';
+  console.log('daily-digest:', 'managers', managers, '· volunteers', volunteers, '· monthly', monthly);
+  return new Response(`managers: ${managers}; volunteers: ${volunteers}; monthly: ${monthly}`);
+});
+
+const FOOTER = '<p style="font-size:11px;color:#6b7b79;margin:12px 4px 0">Staffordshire Community Hub CIC · Registered in England and Wales, company no. 09644409 · Registered office: 18 Gaolgate Street, Stafford ST16 2BQ</p>';
+
+async function resend(path: string, body: unknown) {
+  const r = await fetch('https://api.resend.com' + path, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) console.error('Email failed', path, r.status, await r.text());
+  return r.ok;
+}
+
+async function sendDigest(d: any, to: string[], site: string) {
 
   const todo = (d.todo || []) as { text: string; link: string }[];
   const booked = (d.booked_today || []) as { role: string; count: number; min: number }[];
@@ -34,12 +57,68 @@ Deno.serve(async req => {
       <h3 style="margin:22px 0 6px">Your to-do list (${todo.length})</h3>
       ${todo.length ? `<ul style="padding-left:20px;margin:0">${todo.slice(0, 30).map(t => `<li style="margin-bottom:4px">${esc(t.text)}</li>`).join('')}</ul>` : '<p>Nothing waiting – enjoy your day! 🎉</p>'}
       <p style="margin:22px 0 0"><a href="${site}/admin/" style="background:#e4572e;color:#fff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px;display:inline-block">Open the dashboard</a></p>
-    </div></div>`;
+    </div>${FOOTER}</div>`;
 
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: Deno.env.get('FROM_EMAIL'), to, subject: `Today: door code ${d.door_code} · ${todo.length} to do`, html }),
+  const ok = await resend('/emails', { from: Deno.env.get('FROM_EMAIL'), to, subject: `Today: door code ${d.door_code} · ${todo.length} to do`, html });
+  return ok ? 'sent' : 'failed';
+}
+
+// 10:00 → "10am", 13:30 → "1:30pm"
+const ampm = (t: string) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h >= 12 ? 'pm' : 'am'); };
+
+async function sendReminders(site: string) {
+  const { data: people, error } = await admin.rpc('shift_reminders_today');
+  if (error) return /shift_reminders_today/.test(error.message) ? 'not set up (run migration 013)' : 'error: ' + error.message;
+  const list = (people || []) as { email: string; first_name: string; shifts: { role: string; start: string; end: string }[] }[];
+  if (!list.length) return 'none booked today (or reminders are off)';
+  const emails = list.map(p => {
+    const shifts = p.shifts.map(x => `<div style="font-size:17px;margin:4px 0"><b>${esc(x.role)}</b> · ${esc(ampm(x.start))}–${esc(ampm(x.end))}</div>`).join('');
+    const first = p.shifts[0];
+    return {
+      from: Deno.env.get('FROM_EMAIL'), to: [p.email],
+      subject: `Reminder: you're volunteering today, ${ampm(first.start)}–${ampm(first.end)}`,
+      html: `
+  <div style="font-family:Arial,sans-serif;max-width:560px;color:#14323a">
+    <div style="background:#12343b;color:#fff;padding:16px 20px;border-radius:10px 10px 0 0;font-size:18px;font-weight:bold">See you today! 👋</div>
+    <div style="border:1px solid #dfe6e3;border-top:0;padding:18px 20px;border-radius:0 0 10px 10px;font-size:15px;line-height:1.5">
+      <p style="margin:0 0 10px">Hi ${esc(p.first_name)}, thank you for giving your time today. You are booked for:</p>
+      <div style="background:#e7f3f0;padding:10px 16px;border-radius:10px">${shifts}</div>
+      <p>When you arrive, read today's door code on the board by the door and check in on the volunteer page. Check out when you leave, so your hours are counted.</p>
+      <p><b>Can't make it?</b> Please cancel on the volunteer page as soon as you can, so someone else can take your place.</p>
+      <p style="margin:20px 0 0"><a href="${site}/volunteer/" style="background:#e4572e;color:#fff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px;display:inline-block">Open the volunteer page</a></p>
+      <p style="font-size:12px;color:#6b7b79;margin:16px 0 0">You get this because you booked a shift. Don't want these reminders? Reply to this email and let us know.</p>
+    </div>${FOOTER}</div>`,
+    };
   });
-  return new Response(r.ok ? 'sent' : await r.text(), { status: r.ok ? 200 : 500 });
-});
+  const sent = await sendBatch(emails);
+  return `${sent} of ${emails.length} reminder(s) sent`;
+}
+
+async function sendBatch(emails: unknown[]) {
+  let sent = 0;
+  for (let i = 0; i < emails.length; i += 100) if (await resend('/emails/batch', emails.slice(i, i + 100))) sent += Math.min(100, emails.length - i);
+  return sent;
+}
+
+async function sendMonthly(site: string) {
+  const { data: people, error } = await admin.rpc('monthly_rota_invites');
+  if (error) return /monthly_rota_invites/.test(error.message) ? 'not set up (run migration 013)' : 'error: ' + error.message;
+  const list = (people || []) as { email: string; first_name: string; month: string; roles: string[]; booked: number; short_days: string[] }[];
+  if (!list.length) return 'nobody to invite (or the monthly email is off)';
+  const emails = list.map(p => ({
+    from: Deno.env.get('FROM_EMAIL'), to: [p.email],
+    subject: `Please book your volunteering days for ${p.month}`,
+    html: `
+  <div style="font-family:Arial,sans-serif;max-width:560px;color:#14323a">
+    <div style="background:#12343b;color:#fff;padding:16px 20px;border-radius:10px 10px 0 0;font-size:18px;font-weight:bold">The ${esc(p.month)} rota is open 📅</div>
+    <div style="border:1px solid #dfe6e3;border-top:0;padding:18px 20px;border-radius:0 0 10px 10px;font-size:15px;line-height:1.5">
+      <p style="margin:0 0 10px">Hi ${esc(p.first_name)}, thank you for everything you do. Please book the days you can help in <b>${esc(p.month)}</b>${p.roles?.length ? ` (${esc(p.roles.join(', '))})` : ''}, so we know who is coming.</p>
+      ${p.booked > 0 ? `<p>You have already booked <b>${p.booked}</b> day${p.booked === 1 ? '' : 's'} – thank you! You can add more or make changes at any time.</p>` : ''}
+      ${p.short_days?.length ? `<p style="margin-bottom:4px"><b>Days that still need help:</b></p><ul style="margin:0 0 10px;padding-left:20px">${p.short_days.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      <p style="margin:20px 0 0"><a href="${site}/volunteer/" style="background:#e4572e;color:#fff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px;display:inline-block">Book my days</a></p>
+      <p style="font-size:12px;color:#6b7b79;margin:16px 0 0">You get this once a month because you volunteer with us. Don't want it? Reply to this email and let us know.</p>
+    </div>${FOOTER}</div>`,
+  }));
+  const sent = await sendBatch(emails);
+  return `${sent} of ${emails.length} invite(s) sent`;
+}
