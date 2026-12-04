@@ -13,7 +13,7 @@ const STUB = `export function createClient(){ const M = window.__MOCK || {rpc:{}
   return { auth:{ getSession: async()=>({data:{session:M.session||null}}), getUser: async()=>({data:{user:M.session?.user}}), onAuthStateChange(){},
     signOut: async()=>({}), signInWithPassword: async()=>({data:{},error:null}), signUp: async()=>({data:{},error:null}) },
     rpc: async(n,a)=>({data: typeof M.rpc[n]==='function' ? M.rpc[n](a) : M.rpc[n], error:null}), from: q,
-    storage: { from: () => ({ upload: async()=>({data:{},error:null}), getPublicUrl: p => ({data:{publicUrl:'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22><rect width=%2240%22 height=%2240%22 fill=%22%23c9ded9%22/></svg>'}}), createSignedUrl: async()=>({data:{signedUrl:'#'},error:null}) }) },
+    storage: { from: () => ({ upload: async()=>({data:{},error:null}), remove: async()=>({data:[],error:null}), createSignedUrls: async ps=>({data:ps.map((x,i)=>({signedUrl:'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22120%22 height=%22120%22><rect width=%22120%22 height=%22120%22 fill=%22'+['%23e9c46a','%2384a59d','%23f4a261'][i%3]+'%22/></svg>'})),error:null}), getPublicUrl: p => ({data:{publicUrl:'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22><rect width=%2240%22 height=%2240%22 fill=%22%23c9ded9%22/></svg>'}}), createSignedUrl: async()=>({data:{signedUrl:'#'},error:null}) }) },
     functions: { invoke: async()=>({data:{added:0},error:null}) } }; }`;
 const CONFIG = `export const SUPABASE_URL='https://demo.supabase.co'; export const SUPABASE_ANON_KEY='demo'; export const SITE_URL='https://example.org';`;
 
@@ -25,8 +25,13 @@ const rota = []; for (let i=0;i<14;i++){ const d=days(i); const dow=new Date(d+'
   roles.forEach((r,k)=>{ if(r.id===4 && dow!==6) return; const c=[3,6,7,2,5,1,4][(i+k)%7] % (r.max+1); rota.push({date:d,role_id:r.id,role:r.name,start:r.start,end:r.end,min:r.min,max:r.max,count:c,mine:(i===2&&k===0)?55:null,names:names.slice(0,c)}); }); }
 const person = {id:'u1',full_name:'Hassan Mohammed',email:'hassan@example.org',phone:'07700 900123',status:'approved',is_admin:true,person_type:'staff',application_completed_at:'2026-12-01',induction_completed_at:null,dob:'1995-03-02',address:'1 High St',postcode:'ST16 2BQ',dbs_status:'have',data_consent:true,photo_consent:true,created_at:'2026-11-30T10:00:00Z',approved_at:'2026-11-30T12:00:00Z'};
 const MOCK = { session:{user:{id:'u1',email:'hassan@example.org'}}, tables:{}, rpc:{
+  admin_drivers:[{id:'d1',name:'Tom Brown'},{id:'d2',name:'Grace Hill'}],
+  driver_offers:{ mine:[{id:7,ref:'GIVE-261204-7',donor:'Corner Bakery',contact:'Sam Baker',phone:'07700900111',address:'12 Greengate Street, Stafford',postcode:'ST16 2HS',
+      description:'About 20 loaves and a tray of cakes from today',categories:['bakery'],quantity:'3 crates',use_by:null,photos:['a','b'],notes:'Use the back door on Mill Street',date:days(0),from:'16:00',to:'18:00'}],
+    open:[{id:8,ref:'GIVE-261204-8',donor:'A local resident',area:'ST17',description:'Two bags of winter coats (adult) and 3 blankets',categories:['clothes','bedding'],quantity:'2 bags',use_by:null,photos:['c'],date:days(1),from:'10:00',to:'12:00'},
+      {id:9,ref:'GIVE-261204-9',donor:'Green Grocer',area:'ST16',description:'Crate of apples and carrots',categories:['fresh'],quantity:'1 crate',use_by:null,photos:[],date:days(1),from:'14:00',to:'15:30'}]},
   is_admin:true, admin_retention_review:[{id:'u9',name:'Daniel Old',status:'inactive',last_seen:'2024-05-10'}],
-  my_state:{signed_in:true,registered:true,person:{...person,induction_completed_at:'2026-12-02'},roles:[{id:1,name:'Foodbank team',status:'approved'},{id:4,name:'Barber',status:'requested'}],induction:{required:3,passed:3},can_book:true,today:{date:iso(today),attendance:{check_in:new Date(today.getTime()-3600e3).toISOString(),check_out:null}},month_hours:12.5},
+  my_state:{signed_in:true,registered:true,person:{...person,induction_completed_at:'2026-12-02'},roles:[{id:1,name:'Foodbank team',status:'approved'},{id:8,name:'Collections driver',status:'approved'},{id:4,name:'Barber',status:'requested'}],induction:{required:3,passed:3},can_book:true,today:{date:iso(today),attendance:{check_in:new Date(today.getTime()-3600e3).toISOString(),check_out:null}},month_hours:12.5},
   my_today:{date:iso(today),roles:['Foodbank team'],team_today:['Amira','Tom','Priya'],
     tasks:[{id:1,title:'Phone the bakery about Friday\'s bread',details:'Ask if they can drop off before 10am.',priority:'high',for:'you',done:false},
       {id:2,title:'Sort the Tesco delivery',details:null,priority:'normal',for:'everyone',done:false,overdue:true},
@@ -51,6 +56,13 @@ MOCK.tables = {
     {id:'u2',full_name:'Sarah Jones',email:'sarah@example.org',phone:'07700 900456',status:'pending',is_admin:false,person_type:'volunteer',created_at:'2026-12-02T09:12:00Z',person_roles:[{role_id:1,status:'requested',roles:{name:'Foodbank team'}},{role_id:5,status:'requested',roles:{name:'IT'}}]},
     {id:'u3',full_name:'Daniel Okafor',email:'dan@example.org',phone:'07700 900789',status:'pending',is_admin:false,person_type:'volunteer',created_at:'2026-12-02T11:40:00Z',person_roles:[{role_id:4,status:'requested',roles:{name:'Barber'}}]}],
   person_roles:[{person_id:'u4',role_id:3,status:'requested',people:{full_name:'Grace Hill',status:'approved'},roles:{name:'Workshop'}}],
+  surplus_offers:[
+    {id:9,ref:'GIVE-261204-9',created_at:'2026-12-04T15:10:00Z',donor_type:'individual',business_name:null,contact_name:'Helen Carter',phone:'07700900333',email:'helen@example.org',address:'5 Rowley Avenue, Stafford',postcode:'ST17 9AA',
+      description:'Two bags of winter coats (adult sizes), 3 blankets and a sleeping bag – all washed',categories:['clothes','bedding'],quantity:'2 bags',use_by:null,photos:['a','b','c'],handover:'collect',collect_date:days(1),collect_from:'10:00:00',collect_to:'12:00:00',notes:'Ring the bell twice',status:'pending'},
+    {id:8,ref:'GIVE-261204-8',created_at:'2026-12-04T11:02:00Z',donor_type:'business',business_name:'Corner Bakery',contact_name:'Sam Baker',phone:'07700900111',address:'12 Greengate Street, Stafford',postcode:'ST16 2HS',
+      description:'About 20 loaves and a tray of cakes from today',categories:['bakery'],quantity:'3 crates',use_by:null,photos:['a'],handover:'collect',collect_date:days(0),collect_from:'16:00:00',collect_to:'18:00:00',status:'claimed',driver_id:'d1',driver:{full_name:'Tom Brown'}},
+    {id:7,ref:'GIVE-261203-7',created_at:'2026-12-03T09:40:00Z',donor_type:'individual',business_name:null,contact_name:'Raj Patel',phone:'07700900444',postcode:null,
+      description:'Toiletries: shampoo, toothpaste, soap (new, sealed)',categories:['toiletries'],quantity:'1 box',photos:[],handover:'dropoff',status:'collected',collected_at:'2026-12-03T14:00:00Z',collected_kg:4}],
   foodbank_requests:[
     {id:3,ref:'SFB-261202-0041',created_at:'2026-12-02T10:14:00Z',full_name:'Jane Smith',postcode:'ST16 2AB',phone:'07700900123',household:4,allergies:true,limit_alert:false,stage:'Visit 2 – offer organiser support',status:'new',submitted_by:'self'},
     {id:2,ref:'SFB-261202-0040',created_at:'2026-12-02T09:02:00Z',full_name:'Mark Evans',postcode:'ST17 4AW',phone:'07700900555',household:1,allergies:false,limit_alert:true,stage:'LIMIT reached: visit 6 of 6',status:'new',submitted_by:'referrer',referrer_org:'Citizens Advice'},
@@ -100,6 +112,14 @@ async function shot(page, url, file, { w = 390, h = 844, full = true, mock = tru
   await p.screenshot({ path: path.join(out, file), fullPage: full });
   await ctx.close();
 }
+await shot(null, '/give/', 'give-phone.png', { w: 390, h: 844, full: true, before: async p => {
+  await p.click('text=A shop, café or business'); await p.click('text=Bread and bakery'); await p.click('text=Clothes and shoes');
+  await p.click('text=Please collect it'); } });
+await shot(null, '/give/', 'give-errors.png', { w: 390, h: 844, before: async p => { await p.click('#send'); await p.waitForTimeout(600); } });
+await shot(null, '/', 'home-donate.png', { w: 1280, h: 800, full: false, before: async p => { await p.evaluate(() => document.getElementById('donate').scrollIntoView()); await p.waitForTimeout(400); } });
+await shot(null, '/admin/#offers', 'admin-offers.png', { w: 1280, h: 900, full: false, before: async p => { await p.waitForTimeout(500); } });
+await shot(null, '/admin/#offers', 'admin-offer-drawer.png', { w: 1280, h: 1100, full: false, before: async p => { await p.waitForTimeout(500); await p.click('[data-oid]'); await p.waitForTimeout(600); } });
+await shot(null, '/volunteer/', 'vol-collections.png', { w: 390, h: 844, before: async p => { await p.waitForTimeout(500); await p.click('[data-tab=collections]'); await p.waitForTimeout(700); } });
 await shot(null, '/foodbank/', 'foodbank-phone.png', { mock: false, before: async p => { await p.check('input[value=referrer]'); } });
 await shot(null, '/foodbank/', 'foodbank-desktop.png', { w: 1280, h: 900, full: false, mock: false });
 await shot(null, '/volunteer/', 'vol-home-phone.png');

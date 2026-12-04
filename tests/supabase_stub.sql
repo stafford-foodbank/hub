@@ -14,6 +14,7 @@ grant usage on schema public to anon, authenticated, service_role;
 -- Minimal stand-in for Supabase Storage
 create schema if not exists storage;
 create table if not exists storage.buckets (id text primary key, name text, public boolean default false);
+alter table storage.buckets add column if not exists file_size_limit bigint, add column if not exists allowed_mime_types text[];
 create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text, owner uuid default auth.uid(), created_at timestamptz default now());
 create or replace function storage.foldername(name text) returns text[] language sql immutable as $$
   select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;

@@ -3,7 +3,7 @@ import { sb, $, $$, esc, rpc, must, toast, say, busy, configured, fmtDate, fmtLo
 
 const msg = $('#msg');
 const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['approvals', 'Approvals'], ['people', 'People'], ['rota', 'Rota'], ['attendance', 'Attendance'],
-  ['foodbank', 'Foodbank requests'], ['certificates', 'Certificates'], ['content', 'News & team'], ['settings', 'Settings']];
+  ['foodbank', 'Foodbank requests'], ['offers', 'Surplus offers'], ['certificates', 'Certificates'], ['content', 'News & team'], ['settings', 'Settings']];
 let tab = (location.hash.slice(1) || 'overview'), counts = {}, me = null;
 if (!configured) $('#notConnected').hidden = false;
 
@@ -34,7 +34,7 @@ async function refreshCounts() {
     const [o, todo] = await Promise.all([rpc('admin_overview'), rpc('admin_todo').catch(() => [])]);
     o.todo = todo || [];
     const n = k => o.todo.filter(x => x.kind === k).length;
-    counts = { approvals: o.pending_people + o.pending_roles, foodbank: o.new_requests, certificates: n('cert'), content: n('news') + n('team'), tasks: n('ai') + n('task') };
+    counts = { approvals: o.pending_people + o.pending_roles, foodbank: o.new_requests, offers: o.todo.filter(x => x.kind === 'offer' && /^Check/.test(x.text)).length, certificates: n('cert'), content: n('news') + n('team'), tasks: n('ai') + n('task') };
     return o;
   }
   catch { return null; }
@@ -51,7 +51,7 @@ async function render() {
   $('#view').innerHTML = '<div class="card muted">Loading…</div>';
   try {
     await ({ overview: () => viewOverview(o), tasks: viewTasks, approvals: viewApprovals, people: viewPeople, rota: viewRota, attendance: viewAttendance,
-      foodbank: viewFoodbank, certificates: viewCertificates, content: viewContent, settings: viewSettings }[tab] || viewOverview)(o);
+      foodbank: viewFoodbank, offers: viewOffers, certificates: viewCertificates, content: viewContent, settings: viewSettings }[tab] || viewOverview)(o);
   } catch (err) { say(msg, err.message); $('#view').innerHTML = ''; }
 }
 
@@ -67,7 +67,7 @@ function closeDrawer() { $('#drawerRoot').innerHTML = ''; removeEventListener('k
 function escClose(e) { if (e.key === 'Escape') closeDrawer(); }
 const kv = rows => `<dl class="kv">${rows.filter(r => r[1] !== undefined).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v === null || v === '' ? '<span class="muted">—</span>' : v}</dd>`).join('')}</dl>`;
 const yesno = v => v === true ? 'Yes' : v === false ? 'No' : '—';
-const statusBadge = s => `<span class="badge ${({ pending: 'amber', approved: 'green', rejected: 'red', inactive: '', requested: 'amber', new: 'amber', in_progress: 'blue', done: 'green', cancelled: '', verified: 'green', open: 'blue', suggested: 'amber', draft: '' })[s] || ''}">${esc(String(s).replace('_', ' '))}</span>`;
+const statusBadge = s => `<span class="badge ${({ pending: 'amber', approved: 'green', rejected: 'red', inactive: '', requested: 'amber', new: 'amber', in_progress: 'blue', done: 'green', cancelled: '', verified: 'green', open: 'blue', claimed: 'blue', collected: 'green', declined: 'red', suggested: 'amber', draft: '' })[s] || ''}">${esc(String(s).replace('_', ' '))}</span>`;
 
 /* ---------------- Overview ---------------- */
 async function viewOverview(o) {
@@ -383,6 +383,111 @@ async function viewFoodbank() {
   $('#ff').addEventListener('change', load); $('#fq').addEventListener('input', draw);
   $('#fcsv').addEventListener('click', async () => downloadCsv('foodbank-requests.csv', must(await sb.from('foodbank_requests').select('*').order('created_at', { ascending: false })).map(({ signature, ...r }) => ({ ...r, signed: signature ? 'yes' : 'no' }))));
   await load();
+}
+
+/* ---------------- Surplus offers (food and items, collected by volunteer drivers) ---------------- */
+const OFFER_CAT = { tins: 'Tins & dry', fresh: 'Fruit & veg', bakery: 'Bakery', chilled: 'Chilled', frozen: 'Frozen', clothes: 'Clothes', bedding: 'Bedding',
+  toiletries: 'Toiletries', household: 'Household', furniture: 'Furniture', baby: 'Baby', other: 'Other' };
+const hm = t => { const [h, m] = String(t || '').split(':').map(Number); return Number.isFinite(h) ? (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h >= 12 ? 'pm' : 'am') : ''; };
+const offerWhen = o => o.handover === 'collect' ? `Collect ${fmtDate(o.collect_date)}, ${hm(o.collect_from)}–${hm(o.collect_to)}` : 'Drop-off at the hub';
+const offerStatus = o => ({ pending: 'Waiting for you', approved: o.handover === 'collect' ? 'Approved – waiting for a driver' : 'Approved – waiting for drop-off',
+  claimed: 'Driver: ' + (o.driver?.full_name || 'assigned'), collected: o.handover === 'collect' ? 'Collected' : 'Received', declined: 'Declined', cancelled: 'Cancelled' })[o.status] || o.status;
+const OFFER_SELECT = '*, driver:people!surplus_offers_driver_id_fkey(full_name)';
+
+async function viewOffers() {
+  $('#view').innerHTML = `<div class="stats" id="ostats"></div>
+    <div class="card"><div class="row"><input type="text" id="oq" placeholder="Search name, business, postcode or reference" style="flex:2;min-width:200px">
+      <select id="of" style="flex:1;min-width:160px"><option value="pending" selected>Waiting for you</option><option value="approved,claimed">Approved / with a driver</option>
+        <option value="collected">Collected / received</option><option value="declined,cancelled">Declined</option><option value="">All</option></select>
+      <a class="btn ghost" href="../give/" target="_blank" rel="noopener">Open the public form</a></div></div><div id="olist"></div>`;
+  let rows = [];
+  const load = async () => {
+    let q = sb.from('surplus_offers').select(OFFER_SELECT).order('created_at', { ascending: false }).limit(300);
+    if ($('#of').value) q = q.in('status', $('#of').value.split(','));
+    rows = must(await q); draw();
+  };
+  const draw = () => {
+    const s = $('#oq').value.toLowerCase();
+    const list = rows.filter(r => !s || [r.contact_name, r.business_name, r.postcode, r.ref].join(' ').toLowerCase().includes(s));
+    $('#olist').innerHTML = `<div class="tablewrap"><table class="stack"><thead><tr><th>Received</th><th>From</th><th>What</th><th>How</th><th>Status</th></tr></thead><tbody>
+      ${list.map(r => `<tr class="click" data-oid="${r.id}"><td data-l="Received">${esc(fmtDateTime(r.created_at))}<div class="muted small">${esc(r.ref)}</div></td>
+        <td data-l="From"><b>${esc(r.business_name || r.contact_name)}</b><div class="muted small">${r.donor_type === 'business' ? 'Business' : 'Member of the public'}${r.postcode ? ' · ' + esc(r.postcode) : ''}</div></td>
+        <td data-l="What">${(r.categories || []).map(c => `<span class="badge">${esc(OFFER_CAT[c] || c)}</span>`).join(' ')}<div class="muted small">${esc(String(r.description).slice(0, 90))}${r.photos?.length ? ' · 📷 ' + r.photos.length : ''}</div></td>
+        <td data-l="How">${esc(offerWhen(r))}</td><td data-l="Status">${statusBadge(r.status)}<div class="muted small">${esc(offerStatus(r))}</div></td></tr>`).join('')
+        || '<tr><td colspan="5" class="muted">Nothing here.</td></tr>'}</tbody></table></div>`;
+    $$('[data-oid]').forEach(tr => tr.addEventListener('click', () => offerDrawer(Number(tr.dataset.oid), load)));
+  };
+  $('#of').addEventListener('change', load); $('#oq').addEventListener('input', draw);
+  await load();
+  // Totals for funders and reports
+  const year = new Date().getFullYear(), month = isoDate(new Date()).slice(0, 7);
+  const done = must(await sb.from('surplus_offers').select('collected_at, collected_kg').eq('status', 'collected').gte('collected_at', `${year}-01-01`));
+  const m = done.filter(r => String(r.collected_at).slice(0, 7) === month), kg = a => a.reduce((t, r) => t + (Number(r.collected_kg) || 0), 0);
+  $('#ostats').innerHTML = `<div class="stat dark"><b>${rows.filter(r => r.status === 'pending').length}</b><span>Waiting for you</span></div>
+    <div class="stat"><b>${m.length}</b><span>Donations this month</span></div><div class="stat"><b>${kg(m).toFixed(0)} kg</b><span>Collected this month</span></div>
+    <div class="stat"><b>${kg(done).toFixed(0)} kg</b><span>Collected in ${year}</span></div>`;
+}
+
+async function offerDrawer(id, reload) {
+  const o = must(await sb.from('surplus_offers').select(OFFER_SELECT).eq('id', id).single());
+  const [drivers, pics] = await Promise.all([rpc('admin_drivers').catch(() => []),
+    o.photos?.length ? sb.storage.from('offers').createSignedUrls(o.photos, 3600).then(r => (r.data || []).map(x => x.signedUrl).filter(Boolean)) : []]);
+  const driverSel = drivers.length ? `<select id="o_driver" style="max-width:260px">${drivers.map(d => `<option value="${esc(d.id)}" ${o.driver_id === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>`
+    : '<span class="muted small">No approved drivers yet – approve someone for the "Collections driver" role.</span>';
+  const collect = o.handover === 'collect';
+  const actions = {
+    pending: `${collect ? `<button class="btn primary" data-act="approve">Approve – send to all drivers</button>
+        ${drivers.length ? `<div class="row" style="margin-top:8px">${driverSel}<button class="btn primary small" data-act="approve-driver">Approve and give to this driver</button></div>` : driverSel}`
+      : '<button class="btn primary" data-act="approve">Approve – tell them to bring it in</button>'}`,
+    approved: collect ? (drivers.length ? `<div class="row">${driverSel}<button class="btn ghost small" data-act="assign">Give to this driver</button></div>` : driverSel)
+      + '<div class="row" style="margin-top:8px"><button class="btn ghost small" data-act="received">Mark as collected</button></div>'
+      : '<button class="btn primary" data-act="received">Mark as received at the hub</button>',
+    claimed: (drivers.length ? `<div class="row">${driverSel}<button class="btn ghost small" data-act="assign">Change driver</button></div>` : '')
+      + '<div class="row" style="margin-top:8px"><button class="btn ghost small" data-act="received">Mark as collected</button></div>',
+  }[o.status] || '';
+  const canDecline = ['pending', 'approved', 'claimed'].includes(o.status);
+  const body = openDrawer(`
+    <div class="between"><div><h2 style="margin:0">${esc(o.business_name || o.contact_name)}</h2><div class="muted">${esc(o.ref)} · ${esc(fmtDateTime(o.created_at))}</div></div>${statusBadge(o.status)}</div>
+    ${pics.length ? `<div class="row" style="margin-top:12px">${pics.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Photo of the offer" style="width:120px;height:120px;object-fit:cover;border-radius:10px;border:1px solid var(--line)"></a>`).join('')}</div>`
+      : '<p class="muted small" style="margin-top:10px">No photos.</p>'}
+    <div class="card" style="margin-top:12px">${kv([
+      ['What', `${(o.categories || []).map(c => `<span class="badge">${esc(OFFER_CAT[c] || c)}</span>`).join(' ')}<div style="margin-top:6px">${esc(o.description)}</div>`],
+      ['How much', esc(o.quantity || '')], ['Use-by', o.use_by ? esc(fmtLong(o.use_by)) : ''],
+      ['How', esc(offerWhen(o))], ['Address', collect ? `${esc(o.address)}, ${esc(o.postcode)} · <a href="https://maps.google.com/?q=${encodeURIComponent((o.address || '') + ' ' + (o.postcode || ''))}" target="_blank" rel="noopener">Map</a>` : esc(o.postcode || '')],
+      ['Contact', `${esc(o.contact_name)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>${o.email ? ` · <a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ''}`],
+      ['From', o.donor_type === 'business' ? 'Business' : 'Member of the public'], ['Notes', esc(o.notes || '')],
+      ['Status', esc(offerStatus(o))], ['Collected', o.collected_at ? esc(fmtDateTime(o.collected_at)) + (o.collected_kg != null ? ` · ${esc(o.collected_kg)} kg` : '') : ''],
+      ['Declined because', esc(o.decline_reason || '')]])}</div>
+    ${actions ? `<div class="card"><h3>What next?</h3>${actions}</div>` : ''}
+    ${canDecline ? `<div class="card"><h3>Decline</h3><label for="o_reason">Reason (sent to them by email, if they gave one)</label>
+      <input type="text" id="o_reason" maxlength="500" placeholder="e.g. We can't store furniture at the moment – thank you for thinking of us">
+      <button class="btn ghost small" style="margin-top:8px" data-act="decline">Decline</button></div>` : ''}
+    <div class="card"><label for="o_notes">Staff notes</label><textarea id="o_notes" maxlength="2000">${esc(o.staff_notes || '')}</textarea>
+      <div class="row" style="margin-top:8px"><button class="btn ghost small" id="o_save">Save notes</button><button class="btn danger small" id="o_delete">Delete offer and photos</button></div></div>`);
+  const act = (action, extra = {}) => async e => busy(e.currentTarget, async () => {
+    try {
+      await rpc('admin_review_offer', { p_id: id, p_action: action, p_driver: extra.driver ?? null, p_reason: extra.reason ?? null });
+      toast({ approve: 'Approved – emails are on their way.', assign: 'Given to the driver.', decline: 'Declined.', received: 'Recorded – thank you!' }[action] || 'Done.');
+      closeDrawer(); reload(); refreshCounts().then(drawTabs);
+    } catch (err) { toast(err.message, true); }
+  });
+  $$('[data-act]', body).forEach(b => {
+    const a = b.dataset.act;
+    if (a === 'approve-driver') b.addEventListener('click', e => act('approve', { driver: $('#o_driver').value })(e));
+    else if (a === 'assign') b.addEventListener('click', e => act('assign', { driver: $('#o_driver').value })(e));
+    else if (a === 'decline') b.addEventListener('click', e => act('decline', { reason: $('#o_reason').value })(e));
+    else b.addEventListener('click', act(a));
+  });
+  $('#o_save', body).addEventListener('click', e => busy(e.currentTarget, async () => {
+    try { must(await sb.from('surplus_offers').update({ staff_notes: $('#o_notes').value, updated_at: new Date().toISOString() }).eq('id', id)); toast('Saved.'); } catch (err) { toast(err.message, true); }
+  }));
+  $('#o_delete', body).addEventListener('click', e => {
+    if (!confirmInline(e.currentTarget, 'This deletes the offer and its photos for good.')) return;
+    busy(e.currentTarget, async () => {
+      try { if (o.photos?.length) await sb.storage.from('offers').remove(o.photos); must(await sb.from('surplus_offers').delete().eq('id', id)); toast('Deleted.'); closeDrawer(); reload(); }
+      catch (err) { toast(err.message, true); }
+    });
+  });
 }
 
 // Signature from the foodbank form, drawn from numbers only

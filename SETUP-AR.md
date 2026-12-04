@@ -83,6 +83,7 @@
    - Type: **Supabase Edge Functions** ← `notify` ← أضف Header: `x-webhook-secret` = نفس النص العشوائي.
    - إيميل بنك الطعام يُضبط من لوحة الأدمن: **Settings → Foodbank inbox** (افتراضياً staffordfoodbank@staffordshirecommunityhub.org).
    - للحماية: الاستمارات وسجلات الـInduction فيها بيانات شخصية وصحية، فلا تُرسل كـPDF إلا لعناوين على دومين الهب (`@staffordshirecommunityhub.org`). أي عنوان آخر (مثل Gmail) يصله تنبيه قصير فقط.
+   - جدول `surplus_offers` – أحداث **Insert** و **Update** (عروض «Give your surplus»: تنبيه للأدمن، وإيميلات للمتبرّع في كل خطوة، وتنبيه للسائقين – بدون العنوان أو الهاتف).
 6. **إيميل الصباح للمسؤولين:** انشر دالة ثانية بنفس الطريقة اسمها `daily-digest` من `supabase/functions/daily-digest/index.ts`.
    نفس الدالة ترسل أيضاً للمتطوعين: **تذكيراً صباح يوم الشفت** (بدون كود الباب)، و**قبل بداية كل شهر** (يوم 25 افتراضياً، ويُغيَّر من Settings) إيميلاً «احجز أيامك للشهر القادم» مع الأيام التي تحتاج مساعدة. يمكن إيقاف أيٍّ منهما من **Admin → Settings**.
    ثم **Integrations → Cron → Create job**: الاسم `morning-email`، الجدول `0 7 * * *` (كل يوم 7 صباحاً)، النوع **Supabase Edge Function** ← `daily-digest`، Method **POST**، وأضف Header: `x-webhook-secret` = نفس النص العشوائي.
@@ -115,3 +116,13 @@
 - الخطة المجانية في Supabase **لا تعمل نسخاً احتياطية تلقائية**: نزّل CSV من لوحة الأدمن (People / Foodbank / Attendance) **كل أسبوع** واحفظه في Drive الخاص بالمنظمة، أو انتقلوا للخطة المدفوعة عندما يكبر النظام.
 - المشروع المجاني قد يتوقف مؤقتاً إذا لم يُستخدم فترة؛ تفاصيل الخطة المجانية في صفحة **supabase.com/pricing**.
 - بما أن المنظمة تحفظ بيانات شخصية (ومنها صحية ولجوء)، تأكدوا من **سياسة الخصوصية** ومن تسجيل المنظمة لدى **ICO** إن كان مطلوباً.
+
+## المرحلة 12 – «Give your surplus»: الطعام والأغراض الفائضة (migration 015)
+صفحة عامة: **staffordshirecommunityhub.org/give/** – المحلات والأفراد يعرضون طعاماً أو أغراضاً (ملابس، بطانيات، أدوات نظافة، أغراض منزلية…) مع صور.
+1. شغّل `database-update.sql` (يضيف الجدول والصور والدور الجديد **Collections driver**).
+2. **Database → Webhooks → Create a new hook**: الاسم `surplus_offers_changes`، الجدول `surplus_offers`، الأحداث **Insert** و **Update**، النوع **Supabase Edge Functions** ← `notify`، وأضف Header: `x-webhook-secret` = نفس النص العشوائي.
+3. أعد نشر الدالتين `notify` و `daily-digest` بالكود الجديد.
+4. السائقون: المتطوع يطلب دور **Collections driver** عند التسجيل (أو يضيفه الأدمن)، ويوافق الأدمن عليه. يجب أن يكون قد أنهى الـinduction (فيه سلامة الغذاء). عندها يظهر له تبويب **Collections** في صفحة المتطوع.
+5. الأدمن: تبويب **Surplus offers** – يرى الصور والعنوان، ثم: **Approve – send to all drivers**، أو **Approve and give to this driver**، أو **Decline** مع سبب. كل خطوة ترسل إيميلاً تلقائياً.
+6. القانون: لا يُقبل طعام بعد تاريخ **use-by**، والطعام المبرّد يجب أن يكون بقي بارداً، ومن الأفراد فقط طعام مغلّف وعليه ملصق (لا طعام منزلي). السائق يخبر شركة تأمين سيارته أنه يتطوع كسائق.
+

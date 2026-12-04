@@ -65,6 +65,10 @@ select item as "Check", result as "Result" from (values
   (13, 'Monthly rota email goes out before the month starts (014)',
       case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'settings' and column_name = 'monthly_rota_day')
            then 'OK – on day ' || (select monthly_rota_day from public.settings where id = 1) || ' of each month' else 'MISSING' end),
+  (14, 'Give your surplus: offers, photos, admin approval and drivers (015)',
+      case when to_regclass('public.surplus_offers') is not null and exists (select 1 from pg_proc where proname = 'admin_review_offer')
+            and exists (select 1 from storage.buckets where id = 'offers') and exists (select 1 from public.roles where name = 'Collections driver')
+           then 'OK – now add the surplus_offers webhook (see SETUP-AR)' else 'MISSING' end),
   (7, 'Admin emails now',  (select array_to_string(admin_emails, ', ') from public.settings where id = 1)),
   (8, 'Foodbank inbox now', (select coalesce(foodbank_email, '(not set)') from public.settings where id = 1)),
   (9, 'Welcome section now', (select case when (welcome->>'enabled')::boolean is false then 'hidden' else 'shown' end from public.settings where id = 1))

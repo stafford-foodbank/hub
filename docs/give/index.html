@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Give your surplus food or items – Staffordshire Community Hub, Stafford</title>
+<meta name="description" content="Got surplus food, clothes, blankets, toiletries or household items in Stafford? Shops, cafés and local people can offer them online – we collect for free and pass them to families, people who are homeless, refugees and people seeking asylum.">
+<link rel="canonical" href="https://staffordshirecommunityhub.org/give/">
+<link rel="icon" href="../images/hub-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+<style>
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .thumbs figure { position: relative; margin: 0; width: 92px; height: 92px; border-radius: 10px; overflow: hidden; border: 1.5px solid var(--line); background: var(--bg); }
+  .thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumbs button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; font-size: 15px; line-height: 26px; padding: 0; cursor: pointer; }
+  .rules { background: var(--bg); border-radius: 10px; padding: 12px 16px; font-size: 15px; }
+  .rules ul { margin: 6px 0 0; padding-left: 20px; }
+  .group-lab { font-weight: 600; margin: 14px 0 6px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="in">
+  <a class="brand" href="../"><img src="../images/hub-logo.png" alt=""><span><b>Staffordshire Community Hub</b><small>Give your surplus</small></span></a>
+</div></header>
+
+<section class="hero"><div class="in">
+  <h1>Give your surplus food or items</h1>
+  <p>Got food, clothes, blankets, toiletries or household things you don't need? Tell us what you have. We'll check we can use it, then a volunteer driver collects it for free – or you can drop it at the hub. It goes to local families, people who are homeless, refugees and people seeking asylum in Stafford.</p>
+</div></section>
+
+<main class="page" id="app">
+  <div class="msg warn" id="notConnected" hidden>Preview only – this form is not connected to the database yet, so nothing will be saved.</div>
+  <div class="msg err" id="topErr" hidden role="alert"></div>
+
+  <form id="f" novalidate autocomplete="on">
+    <section class="card">
+      <h2 class="sec-title"><span class="n">1</span>About you</h2>
+      <div class="field" data-f="donor_type">
+        <div class="opts">
+          <label class="opt"><input type="radio" name="donor_type" value="business"><span>A shop, café or business</span></label>
+          <label class="opt"><input type="radio" name="donor_type" value="individual"><span>A member of the public</span></label>
+        </div>
+        <div class="err">Please choose one.</div>
+      </div>
+      <div class="reveal" id="businessBox">
+        <div class="field" data-f="business_name"><label for="business_name">Business name</label><input type="text" id="business_name" name="business_name" maxlength="120" autocomplete="organization"><div class="err">Please enter the business name.</div></div>
+      </div>
+      <div class="field" data-f="contact_name"><label for="contact_name">Your name</label><input type="text" id="contact_name" name="contact_name" maxlength="120" autocomplete="name"><div class="err">Please enter your name.</div></div>
+      <div class="grid2">
+        <div class="field" data-f="phone"><label for="phone">Phone</label><input type="tel" id="phone" name="phone" maxlength="20" autocomplete="tel"><div class="err">Please enter a valid phone number.</div></div>
+        <div class="field" data-f="email"><label for="email">Email <span class="hint" style="display:inline">(optional – for updates)</span></label><input type="email" id="email" name="email" maxlength="120" autocomplete="email"><div class="err">Please enter a valid email, or leave it empty.</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="sec-title"><span class="n">2</span>What would you like to give?</h2>
+      <div class="field" data-f="categories">
+        <div class="group-lab">Food</div>
+        <div class="opts">
+          <label class="opt"><input type="checkbox" name="categories" value="tins"><span>Tins, packets and dry food</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="fresh"><span>Fruit and vegetables</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="bakery"><span>Bread and bakery</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="chilled"><span>Chilled (fridge)</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="frozen"><span>Frozen</span></label>
+        </div>
+        <div class="group-lab">Items</div>
+        <div class="opts">
+          <label class="opt"><input type="checkbox" name="categories" value="clothes"><span>Clothes and shoes</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="bedding"><span>Blankets, bedding, sleeping bags</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="toiletries"><span>Toiletries and hygiene</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="household"><span>Kitchen and household</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="baby"><span>Baby things</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="furniture"><span>Furniture</span></label>
+          <label class="opt"><input type="checkbox" name="categories" value="other"><span>Something else</span></label>
+        </div>
+        <div class="err">Please tick at least one.</div>
+      </div>
+      <div class="field" data-f="description"><label for="description">Tell us what you have</label><textarea id="description" name="description" maxlength="1000" placeholder="e.g. 20 loaves of bread and some cakes from today · a bag of winter coats, adult sizes · a single mattress, like new"></textarea><div class="err">Please tell us what you would like to give.</div></div>
+      <div class="grid2">
+        <div class="field"><label for="quantity">How much? <span class="hint" style="display:inline">(optional)</span></label><input type="text" id="quantity" name="quantity" maxlength="200" placeholder="e.g. 3 crates, 2 bags, about 10 kg"></div>
+        <div class="field reveal" id="useByBox" data-f="use_by"><label for="use_by">Earliest use-by date <span class="hint" style="display:inline">(if there is one)</span></label><input type="date" id="use_by" name="use_by"><div class="err">By law we cannot accept food past its use-by date.</div></div>
+      </div>
+      <div class="field" data-f="photos">
+        <span class="lab">Photos <span class="hint" style="display:inline">(up to 5 – they help us say yes quickly)</span></span>
+        <label class="btn ghost small" for="photoInput" style="cursor:pointer">Add photos</label>
+        <input type="file" id="photoInput" accept="image/*" multiple hidden>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="err" id="photoErr">Please check the photos.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="sec-title"><span class="n">3</span>Collection or drop-off</h2>
+      <div class="field" data-f="handover">
+        <div class="opts">
+          <label class="opt"><input type="radio" name="handover" value="collect"><span>Please collect it</span></label>
+          <label class="opt"><input type="radio" name="handover" value="dropoff"><span>I'll bring it to the hub</span></label>
+        </div>
+        <div class="err">Please choose one.</div>
+      </div>
+      <div class="reveal" id="collectBox">
+        <div class="field" data-f="address"><label for="address">Collection address</label><textarea id="address" name="address" maxlength="300" style="min-height:76px" autocomplete="street-address"></textarea><div class="err">Please enter the address.</div></div>
+        <div class="grid2">
+          <div class="field" data-f="postcode"><label for="postcode">Postcode</label><input type="text" id="postcode" name="postcode" maxlength="9" style="text-transform:uppercase" autocomplete="postal-code"><div class="err">Please enter a valid UK postcode.</div></div>
+          <div class="field" data-f="collect_date"><label for="collect_date">Day</label><input type="date" id="collect_date" name="collect_date"><div class="err">Please choose a day in the next 30 days (and before any use-by date).</div></div>
+        </div>
+        <div class="grid2">
+          <div class="field" data-f="collect_from"><label for="collect_from">From</label><input type="time" id="collect_from" name="collect_from" value="10:00" step="900"></div>
+          <div class="field" data-f="collect_to"><label for="collect_to">Until</label><input type="time" id="collect_to" name="collect_to" value="16:00" step="900"><div class="err">Must be after the "from" time.</div></div>
+        </div>
+        <p class="muted small">Our drivers are volunteers with their own cars. For furniture or large amounts, tell us in the notes and we'll call you to arrange it.</p>
+      </div>
+      <div class="reveal" id="dropBox"><div class="msg info" style="display:block">Please don't bring anything until we confirm by phone or email. Then bring it to <b>18 Gaolgate Street, Stafford ST16 2BQ</b>, Tuesday to Friday, 10am–4pm.</div></div>
+      <div class="field"><label for="notes">Anything else? <span class="hint" style="display:inline">(optional – parking, which door, best time to call)</span></label><textarea id="notes" name="notes" maxlength="1000"></textarea></div>
+    </section>
+
+    <section class="card">
+      <h2 class="sec-title"><span class="n">4</span>Please confirm</h2>
+      <div class="rules" id="rulesFood" hidden><b>Food</b> (UK food safety law)
+        <ul><li>Nothing is past its <b>use-by</b> date. Food past its best-before date is fine if it is in good condition.</li>
+          <li>Chilled and frozen food has been kept in the fridge or freezer the whole time.</li>
+          <li>From members of the public: sealed and labelled shop food only – <b>no home-made or home-cooked food</b>, and nothing opened.</li></ul></div>
+      <div class="rules" id="rulesItems" hidden style="margin-top:10px"><b>Items</b>
+        <ul><li>Clean, dry and in good condition – something you'd be happy to give to a friend.</li>
+          <li>Furniture must carry its fire-safety label. Nothing broken, damp or with missing parts.</li></ul></div>
+      <div class="field" data-f="confirmed_safe" style="margin-top:12px"><label class="opt"><input type="checkbox" name="confirmed_safe" value="yes"><span id="safeText">I confirm the points above</span></label><div class="err">Please confirm.</div></div>
+      <div class="field" data-f="data_consent" style="margin-top:8px"><label class="opt"><input type="checkbox" name="data_consent" value="yes"><span><span>I agree that Staffordshire Community Hub may keep my details and photos to arrange this donation, and share the address and phone with the volunteer driver who collects it. They are deleted after 12 months. <a href="../privacy/" target="_blank" rel="noopener">(how we use your information)</a></span></span></label><div class="err">We need this to arrange the donation.</div></div>
+      <div class="hp" aria-hidden="true"><label>Leave empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+    </section>
+
+    <button class="btn primary block" id="send" type="submit">Send my offer</button>
+    <p class="muted small" style="text-align:center;margin-top:14px">Questions? <a href="mailto:info@staffordshirecommunityhub.org">info@staffordshirecommunityhub.org</a><br>Website by <a href="https://hasanmohammed.com/" target="_blank" rel="noopener">Hassan Mohammed</a></p>
+  </form>
+</main>
+<script type="module" src="../assets/js/give.js"></script>
+<p class="legal" style="text-align:center;font-size:12px;color:#5b6b69;margin:24px 16px">Staffordshire Community Hub CIC · Registered in England and Wales, company no. 09644409 · Registered office: 18 Gaolgate Street, Stafford ST16 2BQ · <a href="../privacy/">Privacy</a></p>
+</body>
+</html>

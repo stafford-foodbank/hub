@@ -5,6 +5,8 @@
 //   • people UPDATE, induction finished → admins: signed induction record (PDF)
 //   • foodbank_requests INSERT          → foodbank inbox: signed copy of the form (PDF), laid out like the paper form
 //   • volunteer_certificates INSERT     → the volunteer: their certificate (PDF) + the link to check it is genuine
+//   • surplus_offers INSERT/UPDATE      → "Give your surplus" (migration 015): admins (new offer to check), the donor (received,
+//                                          approved, driver on the way, collected, declined) and the drivers (new collection, no address)
 //
 // Signed forms and induction records contain personal and health details, so they are only sent
 // to addresses on the hub's own domain (HUB_DOMAIN). Anyone else gets a short alert without details.
@@ -704,6 +706,8 @@ async function work({ type, table, record, old_record }: any) {
       `${summary}<p>Full details are in the admin dashboard (they are not sent to personal email addresses to keep them safe).</p>`, `${site}/admin/#foodbank`, 'Open the request'));
   }
 
+  if (table === 'surplus_offers') await offerEmails(type, record, old_record, site, admins);
+
   // Certificate issued → PDF to the volunteer
   if (table === 'volunteer_certificates' && type === 'INSERT' && !record.revoked) {
     const { data: person } = await db().from('people').select('email, full_name').eq('id', record.person_id).single();
@@ -716,6 +720,87 @@ async function work({ type, table, record, old_record }: any) {
           <p>You can share the link below with an employer, college or the Home Office – it shows that the certificate is genuine.</p>`, url, 'View my certificate online'),
         [{ filename: `Certificate-${safeName(record.cert_no)}.pdf`, content: b64(pdf) }]);
     }
+  }
+}
+
+// =====================================================================
+// "Give your surplus" emails (migration 015)
+// =====================================================================
+const OFFER_CAT: Record<string, string> = { tins: 'tins and dry food', fresh: 'fruit and vegetables', bakery: 'bread and bakery', chilled: 'chilled food',
+  frozen: 'frozen food', clothes: 'clothes', bedding: 'blankets and bedding', toiletries: 'toiletries', household: 'household items', furniture: 'furniture',
+  baby: 'baby things', other: 'other items' };
+const hm = (t: unknown) => { const [h, m] = String(t || '').split(':').map(Number); return Number.isFinite(h) ? (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h >= 12 ? 'pm' : 'am') : ''; };
+const dayName = (d: unknown) => { const t = new Date(String(d) + 'T12:00:00Z'); return isNaN(+t) ? '' : t.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ }); };
+
+export async function offerEmails(type: string, o: any, old: any, site: string, admins: string[]) {
+  const what = (o.categories || []).map((c: string) => OFFER_CAT[c] || c).join(', ');
+  const when = o.handover === 'collect' ? `${dayName(o.collect_date)}, between ${hm(o.collect_from)} and ${hm(o.collect_to)}` : '';
+  const area = String(o.postcode || '').split(' ')[0];
+  const first = esc(String(o.contact_name || '').split(' ')[0]);
+  const donor = o.email ? [String(o.email)] : [];
+  const ref = esc(o.ref);
+  const thanks = '<p>Your kindness helps local families, people who are homeless, refugees and people seeking asylum in Stafford.</p>';
+
+  if (type === 'INSERT') {
+    await send(admins, `New surplus offer to check: ${what} ${o.handover === 'collect' ? '(collection ' + dayName(o.collect_date) + ')' : '(drop-off)'}`,
+      box('New surplus offer', `<p><b>${esc(o.business_name || 'A member of the public')}</b> would like to give <b>${esc(what)}</b>${(o.photos || []).length ? ` (${o.photos.length} photo${o.photos.length === 1 ? '' : 's'})` : ''}.</p>
+        <p style="background:#f3f6f5;padding:10px 14px;border-radius:8px">${esc(String(o.description).slice(0, 400))}</p>
+        <p>${o.handover === 'collect' ? `Collection in <b>${esc(area)}</b> on <b>${esc(when)}</b>.` : 'They would like to drop it off at the hub.'}</p>
+        <p>Please check the photos and details, then approve or decline.</p>`, `${site}/admin/#offers`, 'Check and approve'));
+    await send(donor, `Thank you – we have your offer (${o.ref})`,
+      box('Thank you for your offer!', `<p>Hi ${first},</p><p>We've received your offer of <b>${esc(what)}</b> (reference <b>${ref}</b>).</p>
+        <p>We'll check it and email you soon. ${o.handover === 'collect' ? 'Once it is approved, a volunteer driver will collect it at the time you chose.' : 'Please wait until we confirm before bringing it in.'}</p>${thanks}`,
+        `${site}/give/`, 'Give something else'));
+    return;
+  }
+  if (type !== 'UPDATE' || !old) return;
+  const changed = old.status !== o.status;
+
+  if (changed && o.status === 'approved' && old.status !== 'claimed') {
+    if (o.handover === 'collect') {
+      await send(donor, `Approved – we'll collect your donation (${o.ref})`,
+        box('Good news – your offer is approved', `<p>Hi ${first},</p><p>Thank you! A volunteer driver will collect your donation on <b>${esc(when)}</b>. We'll email you again when a driver has taken it.</p>
+          <p>If anything changes, just reply to this email or call us, quoting <b>${ref}</b>.</p>${thanks}`, `${site}/`, 'Visit our website'));
+      const { data: drivers } = await db().rpc('driver_emails');
+      // one email per driver, so drivers never see each other's addresses
+      for (const d of uniq(drivers || [])) await send([d], `New collection: ${area} · ${dayName(o.collect_date)} ${hm(o.collect_from)}–${hm(o.collect_to)}`,
+        box('New collection waiting for a driver', `<p><b>${esc(what)}</b> in <b>${esc(area)}</b>${o.quantity ? ` (${esc(o.quantity)})` : ''}.</p>
+          <p>When: <b>${esc(when)}</b></p><p>Can you take it? Open the Collections page – the first driver to tap "I'll collect this" gets it, and then sees the address and phone.</p>`,
+          `${site}/volunteer/`, 'Open collections'));
+    } else {
+      await send(donor, `Approved – please bring your donation in (${o.ref})`,
+        box('Good news – your offer is approved', `<p>Hi ${first},</p><p>Thank you! Please bring your donation to <b>18 Gaolgate Street, Stafford ST16 2BQ</b>, Tuesday to Friday, 10am–4pm, and mention reference <b>${ref}</b>.</p>${thanks}`,
+          'https://maps.google.com/?q=18+Gaolgate+Street+Stafford+ST16+2BQ', 'Open in Google Maps'));
+    }
+  }
+
+  if (o.status === 'claimed' && o.driver_id && (old.status !== 'claimed' || old.driver_id !== o.driver_id)) {
+    const { data: drv } = await db().from('people').select('full_name, email').eq('id', o.driver_id).single();
+    const dFirst = esc(String(drv?.full_name || 'A volunteer').split(' ')[0]);
+    await send(donor, `${String(drv?.full_name || 'A volunteer').split(' ')[0]} will collect your donation (${o.ref})`,
+      box('A driver is on the way', `<p>Hi ${first},</p><p><b>${dFirst}</b>, a volunteer driver from Staffordshire Community Hub, will collect your donation on <b>${esc(when)}</b>.</p>
+        <p>If anything changes, please reply to this email or call us, quoting <b>${ref}</b>.</p>${thanks}`, `${site}/`, 'Visit our website'));
+    if (drv?.email) await send([drv.email], `Your collection: ${area} · ${dayName(o.collect_date)} ${hm(o.collect_from)}–${hm(o.collect_to)}`,
+      box('Thank you for taking this collection', `<p>Hi ${dFirst},</p><p>You're collecting <b>${esc(what)}</b> in <b>${esc(area)}</b> on <b>${esc(when)}</b> (${ref}).</p>
+        <p>The address, phone and notes are on your Collections page. Tap "Collected" when you have it, or "give it back" if you can't go.</p>`, `${site}/volunteer/`, 'Open my collections'));
+  }
+
+  if (changed && old.status === 'claimed' && o.status === 'approved') {
+    await send(admins, `A driver gave back collection ${o.ref}`, box('Collection needs a new driver', `<p>The collection in <b>${esc(area)}</b> on <b>${esc(when)}</b> was given back and is open for other drivers again.</p>`,
+      `${site}/admin/#offers`, 'Open surplus offers'));
+  }
+
+  if (changed && o.status === 'collected') {
+    await send(donor, `Thank you – your donation has arrived (${o.ref})`,
+      box('Thank you!', `<p>Hi ${first},</p><p>Your donation${o.collected_kg ? ` (${esc(o.collected_kg)} kg)` : ''} has ${o.handover === 'collect' ? 'been collected' : 'arrived at the hub'}. Thank you so much for thinking of us.</p>${thanks}`,
+        `${site}/give/`, 'Give again'));
+  }
+
+  if (changed && o.status === 'declined') {
+    await send(donor, `About your offer (${o.ref})`,
+      box('Thank you for your offer', `<p>Hi ${first},</p><p>Thank you for offering <b>${esc(what)}</b>. Unfortunately we can't accept it this time${o.decline_reason ? ':' : '.'}</p>
+        ${o.decline_reason ? `<p style="background:#f3f6f5;padding:10px 14px;border-radius:8px">${esc(o.decline_reason)}</p>` : ''}
+        <p>We really appreciate you thinking of us, and hope you'll offer again in future.</p>`, `${site}/`, 'Visit our website'));
   }
 }
 

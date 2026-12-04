@@ -123,11 +123,12 @@ function render() {
     $('#app').innerHTML = `<div class="card"><h1>Your account is not active</h1><p class="muted" style="margin-top:8px">Please speak to a manager at the hub.</p></div>`;
     return;
   }
-  const tabs = [['home', 'Today'], ['checkin', 'Check in'], ['rota', 'Book shifts'], ['induction', 'Induction'], ['certs', 'Certificates'],
-    ['profile', 'Team profile'], ['news', 'Write news'], ['details', 'My details']];
+  const tabs = [['home', 'Today'], ['checkin', 'Check in'], ['rota', 'Book shifts'], ...(isDriver() ? [['collections', 'Collections']] : []),
+    ['induction', 'Induction'], ['certs', 'Certificates'], ['profile', 'Team profile'], ['news', 'Write news'], ['details', 'My details']];
   $('#app').innerHTML = `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div><div id="view"></div>`;
   $$('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; say(msg, ''); render(); }));
-  ({ home: viewHome, rota: viewRota, checkin: viewCheckin, induction: viewInduction, details: viewDetails, certs: viewCerts, profile: viewProfile, news: viewNews })[tab]();
+  ({ home: viewHome, rota: viewRota, checkin: viewCheckin, induction: viewInduction, details: viewDetails, certs: viewCerts, profile: viewProfile, news: viewNews,
+     collections: viewCollections })[tab]();
 }
 
 function renderPending() {
@@ -169,6 +170,59 @@ function viewHome() {
       : (s3 ? 'No shifts booked yet.' : 'Complete the steps above to start booking.');
   }).catch(() => { $('#nextShifts').textContent = 'No shifts booked yet.'; });
 }
+/* ---------- Collections (volunteers with the Collections driver role) ---------- */
+const isDriver = () => !!state?.person?.induction_completed_at && state.roles.some(r => r.name === 'Collections driver' && r.status === 'approved');
+const CAT = { tins: 'Tins and dry food', fresh: 'Fruit and veg', bakery: 'Bakery', chilled: 'Chilled', frozen: 'Frozen', clothes: 'Clothes', bedding: 'Bedding',
+  toiletries: 'Toiletries', household: 'Household', furniture: 'Furniture', baby: 'Baby things', other: 'Other' };
+const ampm = t => { const [h, m] = String(t || '').split(':').map(Number); return Number.isFinite(h) ? (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h >= 12 ? 'pm' : 'am') : ''; };
+async function photoUrls(paths) {
+  if (!paths?.length) return [];
+  const { data } = await sb.storage.from('offers').createSignedUrls(paths, 3600);
+  return (data || []).map(x => x.signedUrl).filter(Boolean);
+}
+async function offerCard(o, mine) {
+  const pics = await photoUrls(o.photos);
+  return `<div class="card" data-offer="${o.id}">
+    <div class="between"><div><b>${esc(o.donor)}</b> <span class="muted small">${esc(o.ref)}</span></div>
+      <span class="badge ${mine ? 'green' : 'teal'}">${esc(fmtLong(o.date))} · ${esc(ampm(o.from))}–${esc(ampm(o.to))}</span></div>
+    <p style="margin:8px 0 4px">${esc(o.description)}</p>
+    <div class="row">${(o.categories || []).map(c => `<span class="badge">${esc(CAT[c] || c)}</span>`).join('')}${o.quantity ? `<span class="muted small">${esc(o.quantity)}</span>` : ''}</div>
+    ${o.use_by ? `<p class="small" style="margin:6px 0 0;color:var(--red)">Use by ${esc(fmtLong(o.use_by))}</p>` : ''}
+    ${pics.length ? `<div class="row" style="margin-top:8px">${pics.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Photo of the donation" style="width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line)"></a>`).join('')}</div>` : ''}
+    ${mine ? `<div class="kv" style="margin-top:10px"><dt>Contact</dt><dd>${esc(o.contact)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd>
+        <dt>Address</dt><dd>${esc(o.address)}, ${esc(o.postcode)} · <a href="https://maps.google.com/?q=${encodeURIComponent(o.address + ' ' + o.postcode)}" target="_blank" rel="noopener">Map</a></dd>
+        ${o.notes ? `<dt>Notes</dt><dd>${esc(o.notes)}</dd>` : ''}</div>
+      <div class="row" style="margin-top:12px"><input type="number" min="0" max="5000" step="0.1" placeholder="Weight kg (optional)" data-kg style="max-width:190px">
+        <button class="btn primary small" data-collected>Collected</button><button class="btn ghost small" data-release>I can't go – give it back</button></div>`
+    : `<p class="muted small" style="margin:8px 0 0">Area: <b>${esc(o.area)}</b> – you'll see the full address and phone when you take it.</p>
+      <div class="row" style="margin-top:10px"><button class="btn primary small" data-claim>I'll collect this</button></div>`}
+  </div>`;
+}
+async function viewCollections() {
+  $('#view').innerHTML = '<div class="card muted">Loading collections…</div>';
+  let d;
+  try { d = await rpc('driver_offers'); } catch (err) { $('#view').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; return; }
+  $('#view').innerHTML = `
+    <div class="card"><h2>Your collections</h2>${d.mine.length ? '' : '<p class="muted">None yet – choose one below.</p>'}</div>
+    <div id="mineList">${(await Promise.all(d.mine.map(o => offerCard(o, true)))).join('')}</div>
+    <div class="card"><h2>Waiting for a driver</h2>${d.open.length ? '' : '<p class="muted">Nothing waiting right now. We email you when something new is approved.</p>'}</div>
+    <div id="openList">${(await Promise.all(d.open.map(o => offerCard(o, false)))).join('')}</div>
+    <p class="muted small">Driving for the hub: carry your licence, and tell your car insurer that you volunteer as a driver (most insurers cover this at no extra cost). Keep chilled and frozen food cool, and bring it to the hub straight away.</p>`;
+  $$('[data-offer]').forEach(card => {
+    const id = Number(card.dataset.offer);
+    card.querySelector('[data-claim]')?.addEventListener('click', e => busy(e.currentTarget, async () => {
+      try { await rpc('claim_surplus_offer', { p_id: id }); toast('It\'s yours – the address and phone are now shown.'); viewCollections(); } catch (err) { toast(err.message, true); viewCollections(); }
+    }));
+    card.querySelector('[data-release]')?.addEventListener('click', e => busy(e.currentTarget, async () => {
+      try { await rpc('release_surplus_offer', { p_id: id }); toast('Given back – another driver can take it.'); viewCollections(); } catch (err) { toast(err.message, true); }
+    }));
+    card.querySelector('[data-collected]')?.addEventListener('click', e => busy(e.currentTarget, async () => {
+      const kg = card.querySelector('[data-kg]').value;
+      try { await rpc('collect_surplus_offer', { p_id: id, p_kg: kg === '' ? null : Number(kg) }); toast('Thank you! Recorded as collected.'); viewCollections(); } catch (err) { toast(err.message, true); }
+    }));
+  });
+}
+
 /* ---------- Today: tasks, routines, who's in ---------- */
 async function loadToday() {
   let t;
@@ -472,7 +526,7 @@ function viewDetails() {
       <div class="grid2">${inp('reference_name', 'Name')}${inp('reference_contact', 'Phone or email')}</div></div>
     <div class="card"><h2>Consent</h2>
       ${yn('photo_consent', 'Are you happy to appear in photos on our social media?')}
-      <div class="field" style="margin-top:10px"><label class="opt"><input type="checkbox" name="data_consent" ${p.data_consent ? 'checked' : ''}><span>I agree the hub may keep these details to manage my volunteering, including any health or access information and the optional gender and ethnicity details I choose to give (used only to keep me safe and, as anonymous numbers, to check we welcome everyone) * <a href="../privacy/" target="_blank" rel="noopener">(how we use your information)</a></span></label></div>
+      <div class="field" style="margin-top:10px"><label class="opt"><input type="checkbox" name="data_consent" ${p.data_consent ? 'checked' : ''}><span><span>I agree the hub may keep these details to manage my volunteering, including any health or access information and the optional gender and ethnicity details I choose to give (used only to keep me safe and, as anonymous numbers, to check we welcome everyone) * <a href="../privacy/" target="_blank" rel="noopener">(how we use your information)</a></span></span></label></div>
       <p class="muted small" style="margin:8px 0 0">You can change your mind at any time, ask for a copy of your information or ask us to delete it: email info@staffordshirecommunityhub.org. <button type="button" class="btn ghost small" id="myData">Download my information</button></p></div>
     <div class="card"><h2>Volunteer agreement *</h2>
       <div class="opts" style="grid-template-columns:minmax(0,1fr)">

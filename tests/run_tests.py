@@ -407,5 +407,76 @@ expect_err("day must be 1–28", "update settings set monthly_rota_day = 31 wher
 on25 = [x for x in json.loads(run("select monthly_rota_invites('2026-12-25')")[1]) if x["email"] == "rem@hub.test"]
 check("sent on 25 December, it asks for January", on25 and on25[0]["month"] == "January 2027", on25)
 
+print("\n16. Give your surplus: offers, admin approval and drivers (015)")
+import uuid as _u
+def offer(**kw):
+    base = dict(donor_type="business", business_name="Corner Bakery", contact_name="Sam Baker", phone="07700 900111", email="sam@bakery.test",
+                address="1 High Street, Stafford", postcode="st16 2bq", description="Bread and cakes from today", categories=["bakery", "clothes"],
+                quantity="3 crates", use_by="", handover="collect", collect_date=run("select (london_today() + 1)::text")[1].strip(),
+                collect_from="16:00", collect_to="18:00", confirmed_safe=True, data_consent=True,
+                photos=[f"incoming/{_u.uuid4()}/photo1.jpg", "../../etc/passwd", "other/x.jpg"])
+    base.update(kw); return json.dumps(base).replace("'", "''")
+r = json.loads(expect_ok("anyone can offer surplus (no sign-in)", f"select submit_surplus_offer('{offer()}'::jsonb)", anon=True))
+check("…gets a GIVE- reference", r["ref"].startswith("GIVE-"), r)
+oid = run(f"select id from surplus_offers where ref = '{r['ref']}'")[1].strip()
+row = run(f"select status || '|' || cardinality(photos) || '|' || postcode || '|' || array_to_string(categories, ',') from surplus_offers where id = {oid}")[1].strip()
+check("…waits for the admin, keeps only safe photo paths, tidies the postcode", row == "pending|1|ST16 2BQ|bakery,clothes", row)
+expect_err("food past its use-by date is refused (UK law)", f"select submit_surplus_offer('{offer(use_by='2020-01-01', categories=['chilled'])}'::jsonb)", anon=True, contains="use-by")
+expect_err("collection needs an address", f"select submit_surplus_offer('{offer(address='')}'::jsonb)", anon=True, contains="address")
+expect_err("safety points must be confirmed", f"select submit_surplus_offer('{offer(confirmed_safe=False, categories=['clothes'])}'::jsonb)", anon=True, contains="clean and in good condition")
+expect_err("collection day must be in the next 30 days", f"select submit_surplus_offer('{offer(collect_date='2020-01-01')}'::jsonb)", anon=True, contains="30 days")
+r2 = json.loads(expect_ok("a member of the public can offer items for drop-off", f"select submit_surplus_offer('{offer(donor_type='individual', business_name='', handover='dropoff', address='', postcode='', categories=['bedding','toiletries'], phone='07700900222')}'::jsonb)", anon=True))
+oid2 = run(f"select id from surplus_offers where ref = '{r2['ref']}'")[1].strip()
+expect_err("the public cannot read offers", "select * from surplus_offers", anon=True, contains="permission denied")
+check("an ordinary volunteer cannot read offers", run("select count(*) from surplus_offers", rem)[1].strip() == "0")
+expect_err("…nor the drivers' list", "select driver_offers()", rem, contains="Collections driver")
+
+drv = []
+for n in (1, 2):
+    u = new_user(f"driver{n}@hub.test")
+    run(f"insert into people (id, full_name, email, phone, status, application_completed_at, induction_completed_at) values ('{u}','Driver {n}','driver{n}@hub.test','0770090077{n}','approved',now(),now())")
+    run(f"insert into person_roles (person_id, role_id, status) select '{u}', id, 'approved' from roles where name = 'Collections driver'")
+    drv.append(u)
+check("drivers do not see offers before the admin approves", json.loads(run("select driver_offers()", drv[0])[1])["open"] == [])
+expect_err("only admins can approve", f"select admin_review_offer({oid}, 'approve')", drv[0], contains="admins only")
+expect_err("admin cannot give a collection to a non-driver", f"select admin_review_offer({oid}, 'approve', '{rem}')", eileen, contains="not an approved Collections driver")
+expect_ok("admin approves → goes to all drivers", f"select admin_review_offer({oid}, 'approve')", eileen)
+op = json.loads(run("select driver_offers()", drv[0])[1])["open"]
+mine0 = [o for o in op if str(o["id"]) == oid]
+check("drivers see the area and photos, but not the address or phone", mine0 and mine0[0]["area"] == "ST16" and "phone" not in mine0[0] and "address" not in mine0[0] and len(mine0[0]["photos"]) == 1, op)
+expect_ok("a driver takes the collection", f"select claim_surplus_offer({oid})", drv[0])
+expect_err("a second driver cannot take the same one", f"select claim_surplus_offer({oid})", drv[1], contains="someone else")
+mine = json.loads(run("select driver_offers()", drv[0])[1])["mine"]
+check("…the driver now sees the address and phone", mine and mine[0]["phone"] == "07700900111" and mine[0]["address"].startswith("1 High"), mine)
+expect_err("another driver cannot release it", f"select release_surplus_offer({oid})", drv[1], contains="not yours")
+expect_ok("the driver can give it back", f"select release_surplus_offer({oid})", drv[0])
+expect_ok("admin gives it straight to driver 2", f"select admin_review_offer({oid}, 'assign', '{drv[1]}')", eileen)
+expect_err("…driver 1 can no longer record it", f"select collect_surplus_offer({oid}, 12)", drv[0], contains="not yours")
+expect_ok("driver 2 records it as collected, with the weight", f"select collect_surplus_offer({oid}, 12.34, 'All good')", drv[1])
+check("…saved as collected, 12.3 kg", run(f"select status || '|' || collected_kg from surplus_offers where id={oid}")[1].strip() == "collected|12.3")
+expect_err("drop-off offers do not take a driver", f"select admin_review_offer({oid2}, 'approve', '{drv[0]}')", eileen, contains="Drop-off")
+expect_ok("admin approves a drop-off", f"select admin_review_offer({oid2}, 'approve')", eileen)
+check("…drop-offs never appear on the drivers' list", not [o for o in json.loads(run("select driver_offers()", drv[0])[1])["open"] if str(o["id"]) == oid2])
+expect_ok("admin marks the drop-off as received", f"select admin_review_offer({oid2}, 'received')", eileen)
+r3 = json.loads(run(f"select submit_surplus_offer('{offer(phone='07700900333')}'::jsonb)", anon=True)[1])
+oid3 = run(f"select id from surplus_offers where ref = '{r3['ref']}'")[1].strip()
+expect_ok("admin declines with a reason", f"select admin_review_offer({oid3}, 'decline', null, 'We cannot store furniture')", eileen)
+check("…reason saved", run(f"select decline_reason from surplus_offers where id={oid3}")[1].strip() == "We cannot store furniture")
+drivers = json.loads(run("select admin_drivers()", eileen)[1])
+check("admin sees the list of drivers to choose from", {d["name"] for d in drivers} >= {"Driver 1", "Driver 2"}, drivers)
+expect_err("driver emails are for the server only", "select driver_emails()", eileen, contains="permission denied")
+check("…the server gets both drivers' emails", set(run("select array_to_string(driver_emails(), ',')")[1].strip().split(",")) >= {"driver1@hub.test", "driver2@hub.test"})
+
+ph = f"incoming/{_u.uuid4()}/p.jpg"
+expect_ok("anyone can upload a photo into the incoming folder", f"insert into storage.objects (bucket_id, name) values ('offers', '{ph}')", anon=True)
+expect_err("…but nowhere else", "insert into storage.objects (bucket_id, name) values ('offers', 'secret/p.jpg')", anon=True, contains="row-level security")
+check("drivers and admins can see the photos", run(f"select count(*) from storage.objects where name = '{ph}'", drv[0])[1].strip() == "1" and run(f"select count(*) from storage.objects where name = '{ph}'", eileen)[1].strip() == "1")
+check("ordinary volunteers cannot", run(f"select count(*) from storage.objects where name = '{ph}'", rem)[1].strip() == "0")
+run(f"update storage.objects set created_at = now() - interval '2 days' where name = '{ph}'")
+check("unused photos are found for clean-up", ph in run("select array_to_string(orphan_offer_photos(), ',')")[1])
+run(f"update surplus_offers set created_at = now() - interval '13 months' where id = {oid3}")
+res = json.loads(run("select purge_expired_data()")[1])
+check("offers older than 12 months are deleted at night", res["surplus_offers"] == 1 and run(f"select count(*) from surplus_offers where id={oid3}")[1].strip() == "0", res)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

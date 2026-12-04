@@ -3,6 +3,7 @@
 //     (approvals, foodbank requests, short shifts, probation, certificates, news…).
 //  2. Volunteers booked today (migration 013, can be turned off in Admin → Settings):
 //     a short reminder of their shift and how to cancel. Never the door code.
+//  4. Removes photos of surplus offers that no longer exist (migration 015).
 //  3. Once a month, BEFORE the month starts (day set in Admin → Settings, default the 25th; migrations 013–014):
 //     every volunteer who can book gets "please book your days for next month", with the days in their roles
 //     that still need people. Can be turned off in Settings.
@@ -26,10 +27,11 @@ Deno.serve(async req => {
   const managers = to.length ? await sendDigest(d, to, site) : 'no admin emails set';
   const volunteers = await sendReminders(site);
   const rotaDay = Number(s?.monthly_rota_day) || 25;
+  const photos = await cleanPhotos();
   const monthly = Number(String(d.date).slice(8, 10)) === rotaDay || new URL(req.url).searchParams.get('monthly') === 'test'
     ? await sendMonthly(site) : `not today (sent on day ${rotaDay} of the month)`;
-  console.log('daily-digest:', 'managers', managers, '· volunteers', volunteers, '· monthly', monthly);
-  return new Response(`managers: ${managers}; volunteers: ${volunteers}; monthly: ${monthly}`);
+  console.log('daily-digest:', 'managers', managers, '· volunteers', volunteers, '· monthly', monthly, '· photos', photos);
+  return new Response(`managers: ${managers}; volunteers: ${volunteers}; monthly: ${monthly}; photos: ${photos}`);
 });
 
 const FOOTER = '<p style="font-size:11px;color:#6b7b79;margin:12px 4px 0">Staffordshire Community Hub CIC · Registered in England and Wales, company no. 09644409 · Registered office: 18 Gaolgate Street, Stafford ST16 2BQ</p>';
@@ -124,4 +126,14 @@ async function sendMonthly(site: string) {
   }));
   const sent = await sendBatch(emails);
   return `${sent} of ${emails.length} invite(s) sent`;
+}
+
+// Photos of surplus offers that were deleted (or uploaded from forms never sent) – migration 015
+async function cleanPhotos() {
+  const { data, error } = await admin.rpc('orphan_offer_photos');
+  if (error) return /orphan_offer_photos/.test(error.message) ? 'not set up (run migration 015)' : 'error: ' + error.message;
+  const list = (data || []) as string[];
+  let removed = 0;
+  for (let i = 0; i < list.length; i += 100) { const { error: e } = await admin.storage.from('offers').remove(list.slice(i, i + 100)); if (!e) removed += Math.min(100, list.length - i); }
+  return `${removed} old photo(s) removed`;
 }
