@@ -125,5 +125,7 @@ await shot(null, '/admin/#foodbank', 'admin-foodbank.png', { w: 1280, h: 900 });
 await shot(null, '/admin/#settings', 'admin-settings.png', { w: 1280, h: 900 });
 await shot(null, '/admin/', 'admin-overview-phone.png');
 await shot(null, '/', 'site-phone.png', { full: false, mock: false });
+await shot(null, '/privacy/', 'privacy-phone.png', { mock: false });
+await shot(null, '/privacy/', 'privacy-desktop.png', { w: 1280, h: 900, mock: false });
 await browser.close();
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'No page errors');

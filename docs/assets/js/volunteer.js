@@ -459,7 +459,7 @@ function viewDetails() {
       <div class="grid2">${inp('reference_name', 'Name')}${inp('reference_contact', 'Phone or email')}</div></div>
     <div class="card"><h2>Consent</h2>
       ${yn('photo_consent', 'Are you happy to appear in photos on our social media?')}
-      <div class="field" style="margin-top:10px"><label class="opt"><input type="checkbox" name="data_consent" ${p.data_consent ? 'checked' : ''}><span>I agree the hub may keep these details to manage my volunteering *</span></label></div></div>
+      <div class="field" style="margin-top:10px"><label class="opt"><input type="checkbox" name="data_consent" ${p.data_consent ? 'checked' : ''}><span>I agree the hub may keep these details to manage my volunteering * <a href="../privacy/" target="_blank" rel="noopener">(how we use your information)</a></span></label></div></div>
     <div class="card"><h2>Volunteer agreement *</h2>
       <div class="opts" style="grid-template-columns:minmax(0,1fr)">
         <label class="opt"><input type="checkbox" name="decl_nature" ${p.declarations_at ? 'checked' : ''}><span>I understand the nature of the voluntary activities I will be involved with</span></label>
