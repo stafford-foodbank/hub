@@ -266,7 +266,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
 <header>
   <div class="wrap nav">
     <a class="brand" href="#top"><img src="images/hub-logo.png" alt=""><span><b>Staffordshire Community Hub</b><small>Community Interest Company · Stafford</small></span></a>
-    <nav class="links" aria-label="Main"><a href="#services">What we do</a><a href="#help">Get help</a><a href="#volunteer">Volunteer</a><a href="#news">News</a><a href="#team">Team</a><a href="#donate">Donate</a><a href="#visit">Visit us</a></nav>
+    <nav class="links" aria-label="Main"><a href="#services">What we do</a><a href="#help">Get help</a><a href="#volunteer">Volunteer</a><a href="#news">News</a><a href="#team" id="navTeam" hidden>Team</a><a href="#donate">Donate</a><a href="#visit">Visit us</a></nav>
     <a class="btn primary" href="#help">Get help</a>
   </div>
 </header>
@@ -539,6 +539,7 @@ if (!SUPABASE_URL.includes('YOUR-PROJECT')) {
       document.getElementById('teamList').innerHTML = team.map(t => `<div class="person">${t.photo ? `<img src="${esc(img('avatars', t.photo))}" alt="${esc(t.name)}" loading="lazy">` : `<div class="ph">${esc(t.name[0])}</div>`}
         <h3>${esc(t.name)}</h3>${t.title ? `<div class="role">${esc(t.title)}</div>` : ''}${t.bio ? `<p>${esc(t.bio)}</p>` : ''}</div>`).join('');
       document.getElementById('team').hidden = false;
+      document.getElementById('navTeam').hidden = false;
     }
   } catch {}
 }
