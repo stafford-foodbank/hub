@@ -1,18 +1,11 @@
 // "Website in testing" notice.
 // While SITE_IN_TESTING is true, public pages show a notice in the middle of the screen saying the site is
 // still being tested, with the hub's email for help. Everything keeps working: the visitor taps
-// "Continue to the website" and the notice stays closed on that device for 7 days.
+// "Continue to the website" to close it. It appears again on every page and every visit.
 // To remove the notice for everyone: change true to false below (or remove this script from the pages).
 (function () {
   var SITE_IN_TESTING = true;
   if (!SITE_IN_TESTING) return;
-
-  var KEY = 'sch_notice_closed', DAYS = 7;
-  function closedRecently() {
-    try { var t = Number(localStorage.getItem(KEY)); return t && Date.now() - t < DAYS * 864e5; } catch (e) { return false; }
-  }
-  function remember() { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) { /* private mode */ } }
-  if (closedRecently()) return;
 
   function ready(fn) { document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn) : fn(); }
   ready(function () {
@@ -50,7 +43,6 @@
     document.documentElement.style.overflow = 'hidden';
     function onKey(e) { if (e.key === 'Escape') close(); }
     function close() {
-      remember();
       o.remove();
       document.documentElement.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
