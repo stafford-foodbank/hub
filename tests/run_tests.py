@@ -200,6 +200,7 @@ expect_ok("admin records one-to-one and signs off", f"update people set one_to_o
 check("…signed_off_by is the admin", run(f"select signed_off_by::text from people where id='{vol}'")[1] == eileen)
 
 print("\n7. Stafford Foodbank form")
+run("update settings set allow_self_referral = true")   # the older tests below include self-referrals
 base = {"submitted_by": "self", "full_name": "Jane Smith", "address": "12 High St, Stafford", "postcode": "st16 2ab",
         "dob": "1990-04-02", "phone": "07700 900123", "crisis": "Benefits delayed", "employment": "Unemployed – UC",
         "under5": 1, "under10": 0, "under18": 1, "adults": 2, "refugee": False, "allergies": True, "allergy_details": "Peanuts",
@@ -500,6 +501,18 @@ check("…as a list of years", isinstance(live, list))
 run("update settings set impact_public = false")
 check("impact numbers can be turned off", json.loads(run("select public_impact()", anon=True)[1]) == {"enabled": False})
 run("update settings set impact_public = true")
+
+print("\n18. Referral only (017)")
+run("update settings set allow_self_referral = false")
+submit({**base, "full_name": "Self Asker", "phone": "07700900991"}, "people cannot refer themselves", err="works by referral")
+r = submit({**base, "full_name": "Referred Person", "phone": "07700900992", "postcode": "st17 4aa", "dob": "1975-05-05", "submitted_by": "referrer", "referrer_org": "Citizens Advice Stafford",
+            "referrer_name": "Ann Adviser", "referrer_email": "ann@citizensadvicessw.org.uk", "client_consent": True}, "Citizens Advice refers someone")
+check("organisations can still refer", bool(r and r.get("ref")), r)
+expect_err("…and inserting directly is refused too", "insert into foodbank_requests (submitted_by, full_name, address, postcode, dob, phone, crisis, employment, allergies, hygiene, pets, agreed_rules, data_consent) values ('self','X','1 A St','ST16 1AA','1980-01-01','07700111999','x','x',false,false,false,true,true)", contains="works by referral")
+run("update settings set allow_self_referral = true")
+r2 = submit({**base, "full_name": "Self Again", "phone": "07700900993", "postcode": "st18 9zz", "dob": "1990-09-09"}, "admin can allow self-referral again")
+check("…then self-referral works", bool(r2 and r2.get("ref")), r2)
+run("update settings set allow_self_referral = false")
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

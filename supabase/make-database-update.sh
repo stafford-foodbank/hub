@@ -72,6 +72,9 @@ select item as "Check", result as "Result" from (values
   (15, 'Impact numbers on the home page (016)',
       case when to_regclass('public.impact_years') is not null and exists (select 1 from pg_proc where proname = 'public_impact')
            then 'OK – add figures from before the system in Admin → Settings' else 'MISSING' end),
+  (16, 'Foodbank works by referral – Citizens Advice first (017)',
+      case when exists (select 1 from pg_trigger where tgname = 'foodbank_referral_only')
+           then 'OK – people can refer themselves: ' || case when (select allow_self_referral from public.settings where id = 1) then 'ALLOWED' else 'no' end else 'MISSING' end),
   (7, 'Admin emails now',  (select array_to_string(admin_emails, ', ') from public.settings where id = 1)),
   (8, 'Foodbank inbox now', (select coalesce(foodbank_email, '(not set)') from public.settings where id = 1)),
   (9, 'Welcome section now', (select case when (welcome->>'enabled')::boolean is false then 'hidden' else 'shown' end from public.settings where id = 1))

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stafford Foodbank – Emergency sign-up</title>
-<meta name="description" content="Need emergency food in Stafford? Sign up online for a Stafford Foodbank food parcel in a few minutes – for yourself, or as an organisation referring someone.">
+<title>Stafford Foodbank – Referral form for organisations</title>
+<meta name="description" content="Stafford Foodbank works by referral. Need food? Contact Citizens Advice Stafford (0808 278 7874) or the service supporting you. Organisations can refer someone online here.">
 <link rel="canonical" href="https://staffordshirecommunityhub.org/foodbank/">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="96x96" href="/images/icons/favicon-96.png">
@@ -21,25 +21,31 @@
 </div></header>
 
 <section class="hero"><div class="in">
-  <h1>Emergency food sign-up</h1>
-  <p>Fill in every section so we can prepare the right food parcel. It takes about 4 minutes, and everything you tell us is kept confidential.</p>
+  <h1>Referral form for organisations</h1>
+  <p>For Citizens Advice and other support services referring someone to Stafford Foodbank. It takes about 4 minutes, and everything is kept confidential.</p>
 </div></section>
 
 <main class="page" id="app">
   <div class="msg warn" id="notConnected" hidden>Preview only – this form is not connected to the database yet, so nothing will be saved.</div>
   <div class="msg err" id="topErr" hidden role="alert"></div>
 
+  <section class="card" id="needFood" style="border-left:5px solid var(--orange, #e4572e)">
+    <h2 style="margin-top:0">Need food for yourself or your family?</h2>
+    <p>Stafford Foodbank works by referral. Please contact <b>Citizens Advice Stafford</b> first – they will talk through your situation, help with what is behind it, and refer you to us.</p>
+    <dl class="kv" style="margin:10px 0">
+      <dt>Phone</dt><dd><a href="tel:08082787874"><b>0808 278 7874</b></a> (free) – Monday to Thursday 9am–5pm, Friday 9am–4.30pm</dd>
+      <dt>Drop in</dt><dd>Thursdays 10am–12.30pm and 1pm–2.30pm</dd>
+      <dt>Address</dt><dd>1a and 1b St Mary's Place, Stafford ST16 2AR · <a href="https://maps.google.com/?q=1a+St+Mary%27s+Place+Stafford+ST16+2AR" target="_blank" rel="noopener">Map</a></dd>
+      <dt>Website</dt><dd><a href="https://citizensadvicessw.org.uk/" target="_blank" rel="noopener">citizensadvicessw.org.uk</a></dd>
+    </dl>
+    <p class="muted small" style="margin:0">Already supported by someone – a GP, social worker, housing officer, school or support worker? You can also ask them to refer you. Times can change – please check with Citizens Advice.</p>
+  </section>
+
   <form id="f" novalidate autocomplete="on">
     <section class="card">
-      <h2 class="sec-title"><span class="n">1</span>Who is filling in this form?</h2>
-      <div class="field" data-f="submitted_by">
-        <div class="opts">
-          <label class="opt"><input type="radio" name="submitted_by" value="self"><span>I am asking for myself</span></label>
-          <label class="opt"><input type="radio" name="submitted_by" value="referrer"><span>I am referring someone (organisation)</span></label>
-        </div>
-        <div class="err">Please choose one.</div>
-      </div>
-      <div class="reveal" id="referrerBox">
+      <h2 class="sec-title"><span class="n">1</span>Your organisation (the referrer)</h2>
+      <input type="radio" name="submitted_by" value="referrer" checked hidden aria-hidden="true">
+      <div class="reveal on" id="referrerBox">
         <div class="grid2">
           <div class="field" data-f="referrer_org"><label for="referrer_org">Organisation</label><input type="text" id="referrer_org" name="referrer_org" maxlength="120" placeholder="e.g. Citizens Advice"><div class="err">Please enter your organisation.</div></div>
           <div class="field" data-f="referrer_name"><label for="referrer_name">Your name</label><input type="text" id="referrer_name" name="referrer_name" maxlength="120" autocomplete="name"></div>
@@ -57,7 +63,7 @@
     </section>
 
     <section class="card">
-      <h2 class="sec-title"><span class="n">2</span>Personal details</h2>
+      <h2 class="sec-title"><span class="n">2</span>The person you are referring</h2>
       <div class="field" data-f="full_name"><label for="full_name">Full name</label><input type="text" id="full_name" name="full_name" maxlength="120"><div class="err">Please enter the full name.</div></div>
       <div class="field" data-f="address"><label for="address">Address</label><textarea id="address" name="address" maxlength="300" style="min-height:76px"></textarea><div class="err">Please enter the address.</div></div>
       <div class="grid2">
@@ -144,7 +150,7 @@
       <div class="field" data-f="agreed_rules" style="margin-top:12px"><label class="opt"><input type="checkbox" name="agreed_rules" value="yes"><span>I have read and agree to the rules above</span></label><div class="err">Please tick to agree.</div></div>
       <div class="field" data-f="data_consent" style="margin-top:8px"><label class="opt"><input type="checkbox" name="data_consent" value="yes"><span><span>I agree that Staffordshire Community Hub may keep this information, including allergy and health details and whether anyone is a refugee or asylum seeker, to provide food support. It is kept for 3 years and then deleted, and I can ask for a copy or ask for it to be deleted sooner. <a href="../privacy/" target="_blank" rel="noopener">(how we use your information)</a></span></span></label><div class="err">We need consent to process the request.</div></div>
       <div class="field" data-f="signature" style="margin-top:14px">
-        <span class="lab">Signature<span class="hint" id="sigHint">Sign in the box with your finger or mouse.</span></span>
+        <span class="lab">Signature<span class="hint" id="sigHint">Sign in the box with your finger or mouse, as the person making this referral.</span></span>
         <div class="sigpad"><canvas id="sig" aria-label="Signature box"></canvas><span class="sigx" aria-hidden="true">✕</span></div>
         <div class="between" style="margin-top:6px"><span class="muted small">Date: <b id="sigDate"></b></span><button type="button" class="btn ghost small" id="sigClear">Clear signature</button></div>
         <div class="err">Please sign in the box.</div>

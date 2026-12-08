@@ -754,6 +754,7 @@ async function viewSettings() {
         <div><label for="s_mail">Admin emails (comma separated)</label><input type="text" id="s_mail" value="${esc(s.admin_emails.join(', '))}"></div></div>
       <div class="grid2"><div><label for="s_fbmail">Foodbank inbox (signed forms go here)</label><input type="email" id="s_fbmail" value="${esc(s.foodbank_email || '')}" placeholder="staffordfoodbank@staffordshirecommunityhub.org">
         <div class="muted small">Signed forms, induction records and their personal details are only sent to addresses on the hub's own domain.</div></div></div>
+      ${'allow_self_referral' in s ? `<label class="opt" style="margin-top:12px"><input type="checkbox" id="s_selfref" ${s.allow_self_referral ? 'checked' : ''}><span>Allow people to refer themselves on the foodbank form (normally off – people go to Citizens Advice first, who refer them)</span></label>` : ''}
       ${'shift_reminders' in s ? `<label class="opt" style="margin-top:12px"><input type="checkbox" id="s_remind" ${s.shift_reminders ? 'checked' : ''}><span>Email each volunteer a reminder at 7am on the day of their shift (never includes the door code)</span></label>` : ''}
       ${'monthly_rota_email' in s ? `<label class="opt"><input type="checkbox" id="s_monthly" ${s.monthly_rota_email ? 'checked' : ''}><span>Once a month, before the month starts, email volunteers to book the coming month's days (with the days that still need help)</span></label>` : ''}
       ${'monthly_rota_day' in s ? `<div style="max-width:320px"><label for="s_rotaday">Send it on this day of the month (1–28)</label><input type="number" id="s_rotaday" min="1" max="28" value="${s.monthly_rota_day}"><div class="muted small">For example 25: on 25 December volunteers are asked to book January.</div></div>` : ''}
@@ -805,7 +806,7 @@ async function viewSettings() {
         door_code_mode: $('#s_mode').value, door_code_manual: $('#s_code').value.trim() || null, site_url: $('#s_url').value.trim(),
         foodbank_max_visits: Number($('#s_max').value), foodbank_window_months: Number($('#s_win').value),
         admin_emails: $('#s_mail').value.split(',').map(x => x.trim()).filter(Boolean), foodbank_email: $('#s_fbmail').value.trim() || null, updated_at: new Date().toISOString(),
-        ...($('#s_remind') ? { shift_reminders: $('#s_remind').checked } : {}), ...($('#s_monthly') ? { monthly_rota_email: $('#s_monthly').checked } : {}),
+        ...($('#s_selfref') ? { allow_self_referral: $('#s_selfref').checked } : {}), ...($('#s_remind') ? { shift_reminders: $('#s_remind').checked } : {}), ...($('#s_monthly') ? { monthly_rota_email: $('#s_monthly').checked } : {}),
         ...($('#s_rotaday') ? { monthly_rota_day: Math.min(28, Math.max(1, Number($('#s_rotaday').value) || 25)) } : {}) }).eq('id', 1));
       toast('Settings saved.');
     } catch (err) { toast(err.message, true); }
